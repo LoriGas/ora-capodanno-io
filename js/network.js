@@ -1,7 +1,16 @@
 // Serverless WebRTC multiplayer via PeerJS (works 100% on static GitHub Pages)
-// Configured with public STUN servers + heartbeat keepalive for mobile 4G/5G stability
+// Configured with public STUN servers, heartbeat keepalive, and zero-backend Public Room Slots!
 const ROOM_PREFIX = 'ora-capodanno-v1-';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+export const PUBLIC_SLOTS = [
+  { code: 'PUB1', label: '🍾 Piazza Mezzanotte #1' },
+  { code: 'PUB2', label: '🧨 Baracca Botti #2' },
+  { code: 'PUB3', label: '🥂 Salotto Prosecco #3' },
+  { code: 'PUB4', label: '🪩 Disco Capodanno #4' },
+  { code: 'PUB5', label: '🔥 Arena Fuochi #5' },
+  { code: 'PUB6', label: '👑 Tavolo VIP #6' }
+];
 
 const PEER_CONFIG = {
   debug: 1,
@@ -23,14 +32,16 @@ export function generateRoomCode(len = 4) {
 }
 
 export class NetworkManager {
-  constructor({ onMessage, onPeerJoin, onPeerLeave, onStatus }) {
+  constructor({ onMessage, onPeerJoin, onPeerLeave, onStatus, getRoomInfo }) {
     this.onMessage = onMessage || (() => {});
     this.onPeerJoin = onPeerJoin || (() => {});
     this.onPeerLeave = onPeerLeave || (() => {});
     this.onStatus = onStatus || (() => {});
+    this.getRoomInfo = getRoomInfo || (() => null);
 
     this.peer = null;
     this.isHost = false;
+    this.isPublic = false;
     this.roomCode = null;
     this.hostConn = null;
     this.clients = new Map(); // peerId -> DataConnection
@@ -65,11 +76,27 @@ export class NetworkManager {
     }
   }
 
-  async createRoom(attempt = 0) {
+  async createPublicRoom() {
+    this.ensurePeerJS();
+    for (const slot of PUBLIC_SLOTS) {
+      try {
+        const res = await this.createRoom(0, slot.code);
+        this.isPublic = true;
+        return { ...res, isPublic: true, slotLabel: slot.label };
+      } catch (err) {
+        if (err && err.code === 'unavailable-id') continue;
+        throw err;
+      }
+    }
+    throw new Error('Tutte e 6 le stanze pubbliche sono già occupate! Entra in una di esse o crea una stanza privata.');
+  }
+
+  async createRoom(attempt = 0, fixedCode = null) {
     this.ensurePeerJS();
     this.disconnect();
     this.isHost = true;
-    this.roomCode = generateRoomCode(4);
+    this.isPublic = Boolean(fixedCode);
+    this.roomCode = fixedCode || generateRoomCode(4);
     const peerId = ROOM_PREFIX + this.roomCode;
 
     return new Promise((resolve, reject) => {
@@ -83,26 +110,38 @@ export class NetworkManager {
       peer.on('open', (id) => {
         clearTimeout(timer);
         this.startHeartbeat();
-        this.onStatus('🟢 Baracca attiva (Host) — 1 dispositivo');
-        resolve({ roomCode: this.roomCode, peerId: id });
+        this.onStatus(this.isPublic
+          ? `🌐 Baracca PUBBLICA (${this.roomCode}) attiva!`
+          : '🟢 Baracca attiva (Host) — 1 dispositivo');
+        resolve({ roomCode: this.roomCode, peerId: id, isPublic: this.isPublic });
       });
 
       peer.on('connection', (conn) => {
+        let isProbe = false;
         conn.on('open', () => {
           this.clients.set(conn.peer, conn);
           this.onPeerJoin(conn.peer);
         });
         conn.on('data', (data) => {
-          if (data && data.type === '__PING') return;
+          if (!data) return;
+          if (data.type === '__PING') return;
+          if (data.type === '__PROBE') {
+            isProbe = true;
+            this.clients.delete(conn.peer);
+            const info = this.getRoomInfo();
+            try { conn.send({ type: '__PROBE_RES', code: this.roomCode, info }); } catch {}
+            setTimeout(() => { try { conn.close(); } catch {} }, 350);
+            return;
+          }
           this.onMessage(conn.peer, data);
         });
         conn.on('close', () => {
           this.clients.delete(conn.peer);
-          this.onPeerLeave(conn.peer);
+          if (!isProbe) this.onPeerLeave(conn.peer);
         });
         conn.on('error', () => {
           this.clients.delete(conn.peer);
-          this.onPeerLeave(conn.peer);
+          if (!isProbe) this.onPeerLeave(conn.peer);
         });
       });
 
@@ -113,12 +152,82 @@ export class NetworkManager {
 
       peer.on('error', (err) => {
         clearTimeout(timer);
-        if (err.type === 'unavailable-id' && attempt < 2) {
-          this.createRoom(attempt + 1).then(resolve).catch(reject);
+        if (err.type === 'unavailable-id') {
+          if (!fixedCode && attempt < 2) {
+            this.createRoom(attempt + 1).then(resolve).catch(reject);
+          } else {
+            const e = new Error('Stanza già occupata.');
+            e.code = 'unavailable-id';
+            try { peer.destroy(); } catch {}
+            reject(e);
+          }
         } else {
           this.onStatus('🔴 Errore rete: ' + err.type);
           reject(new Error('Errore connessione: ' + err.type));
         }
+      });
+    });
+  }
+
+  // Zero-backend live scanner for the 6 Public Room slots!
+  async scanPublicRooms() {
+    this.ensurePeerJS();
+    return new Promise((resolve) => {
+      const results = [];
+      let done = false;
+      const probePeer = new window.Peer(undefined, { ...PEER_CONFIG, debug: 0 });
+
+      const finish = () => {
+        if (done) return;
+        done = true;
+        try { probePeer.destroy(); } catch {}
+        resolve(results);
+      };
+
+      const hardTimer = setTimeout(finish, 3400);
+
+      probePeer.on('open', () => {
+        let pending = PUBLIC_SLOTS.length;
+        const markDone = () => {
+          pending -= 1;
+          if (pending <= 0) {
+            clearTimeout(hardTimer);
+            finish();
+          }
+        };
+
+        PUBLIC_SLOTS.forEach((slot) => {
+          let settled = false;
+          const settle = () => {
+            if (settled) return;
+            settled = true;
+            markDone();
+          };
+          const slotTimer = setTimeout(settle, 2600);
+          try {
+            const conn = probePeer.connect(ROOM_PREFIX + slot.code, { reliable: true });
+            conn.on('open', () => {
+              try { conn.send({ type: '__PROBE' }); } catch {}
+            });
+            conn.on('data', (data) => {
+              if (data && data.type === '__PROBE_RES' && data.info) {
+                results.push({ code: slot.code, label: slot.label, ...data.info });
+                clearTimeout(slotTimer);
+                try { conn.close(); } catch {}
+                settle();
+              }
+            });
+            conn.on('error', () => { clearTimeout(slotTimer); settle(); });
+            conn.on('close', () => { clearTimeout(slotTimer); settle(); });
+          } catch {
+            clearTimeout(slotTimer);
+            settle();
+          }
+        });
+      });
+
+      probePeer.on('error', () => {
+        // peer-unavailable errors happen normally for empty public slots; ignore them
       });
     });
   }
@@ -128,6 +237,7 @@ export class NetworkManager {
     this.disconnect();
     this.isHost = false;
     this.roomCode = code.trim().toUpperCase();
+    this.isPublic = PUBLIC_SLOTS.some((s) => s.code === this.roomCode);
     const hostPeerId = ROOM_PREFIX + this.roomCode;
 
     return new Promise((resolve, reject) => {
@@ -223,5 +333,6 @@ export class NetworkManager {
     }
     this.roomCode = null;
     this.isHost = false;
+    this.isPublic = false;
   }
 }

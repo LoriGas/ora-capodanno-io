@@ -59,7 +59,15 @@
             <span class="btn-icon">🍾</span>
             <span>
               <strong>APRI LA BARACCA ONLINE</strong>
-              <small>Crea stanza con codice e QR per gli amici</small>
+              <small>Stanza privata con codice e QR per gli amici</small>
+            </span>
+          </button>
+
+          <button id="btn-open-public" class="btn btn-secondary btn-lg">
+            <span class="btn-icon">🌐</span>
+            <span>
+              <strong>STANZE PUBBLICHE LIVE</strong>
+              <small>Unisciti a una festa o guarda come spettatore!</small>
             </span>
           </button>
 
@@ -86,6 +94,27 @@
         </div>
 
         <p id="home-status" class="status-msg"></p>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN: PUBLIC ROOMS ==================== -->
+    <section id="screen-public" class="screen">
+      <div class="container">
+        <div class="lobby-header">
+          <button id="btn-leave-public" class="btn-back">← MENU</button>
+          <h2 class="comic-heading">🌐 STANZE PUBBLICHE</h2>
+          <button id="btn-refresh-public" class="btn btn-secondary btn-sm">🔄</button>
+        </div>
+        <div class="hype-ticker">🎉 Entra in una baracca aperta o entra a partita in corso come 👀 Spettatore!</div>
+        <button id="btn-create-public" class="btn btn-primary btn-lg">
+          <span class="btn-icon">➕</span>
+          <span>
+            <strong>APRI NUOVA STANZA PUBBLICA</strong>
+            <small>Chiunque potrà vederti e unirsi in 1 tap!</small>
+          </span>
+        </button>
+        <p id="public-status" class="status-msg"></p>
+        <div id="public-rooms-list" class="public-rooms-list"></div>
       </div>
     </section>
 
@@ -197,6 +226,9 @@
       </div>
 
       <footer class="board-dock">
+        <div id="board-spectator-banner" class="spectator-board-pill hidden">
+          👀 MODALITÀ SPETTATORE — Giocherai appena si torna in Lobby!
+        </div>
         <div id="turn-banner" class="turn-banner">
           <span id="turn-avatar" class="turn-avatar">🦊</span>
           <div class="turn-info">
@@ -267,7 +299,9 @@
         <div id="bonus-stars-box" class="card card-chaos bonus-card"></div>
         <div id="final-podium" class="podium-list"></div>
 
-        <button id="btn-play-again" class="btn btn-primary btn-lg">🍾 UN'ALTRA BOTTIGLIA!</button>
+        <button id="btn-play-again" class="btn btn-primary btn-lg">🥂 TORNA IN LOBBY (ALTRA PARTITA!)</button>
+        <p id="podium-wait-hint" class="status-msg hidden">⏳ In attesa che il Boss riporti tutti in Lobby...</p>
+        <button id="btn-podium-exit" class="btn btn-outline btn-sm">← Esci al Menu</button>
       </div>
     </section>
 
@@ -282,6 +316,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/game.js?v=23"></script>
+  <script type="module" src="js/game.js?v=24"></script>
 </body>
 </html>

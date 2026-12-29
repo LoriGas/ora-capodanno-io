@@ -2,7 +2,7 @@ import { sfx } from './audio.js?v=23';
 import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=23';
 import { BoardRenderer } from './boardRenderer.js?v=23';
 import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=23';
-import { NetworkManager } from './network.js?v=23';
+import { NetworkManager } from './network.js?v=24';
 
 // ============================================================
 // DOM REFERENCES
@@ -11,6 +11,7 @@ const $ = (sel) => document.querySelector(sel);
 
 const screens = {
   home: $('#screen-home'),
+  public: $('#screen-public'),
   arcade: $('#screen-arcade'),
   lobby: $('#screen-lobby'),
   board: $('#screen-board'),
@@ -23,6 +24,15 @@ const el = {
   inputName: $('#input-name'),
   avatarGrid: $('#avatar-grid'),
   btnCreateOnline: $('#btn-create-online'),
+  btnOpenPublic: $('#btn-open-public'),
+  btnLeavePublic: $('#btn-leave-public'),
+  btnRefreshPublic: $('#btn-refresh-public'),
+  btnCreatePublic: $('#btn-create-public'),
+  publicStatus: $('#public-status'),
+  publicRoomsList: $('#public-rooms-list'),
+  boardSpectatorBanner: $('#board-spectator-banner'),
+  podiumWaitHint: $('#podium-wait-hint'),
+  btnPodiumExit: $('#btn-podium-exit'),
   inputRoomCode: $('#input-room-code'),
   btnJoinOnline: $('#btn-join-online'),
   btnPlayLocal: $('#btn-play-local'),
@@ -108,6 +118,7 @@ const el = {
 let selectedAvatarIdx = Number(localStorage.getItem('sf_avatar') || 0) % AVATARS.length;
 let mode = 'local'; // 'local' | 'online' | 'arcade'
 let isHost = true;
+let isSpectator = false;
 let myPlayerId = 'p-host';
 let boardRenderer = null;
 let toastTimer = null;
@@ -136,7 +147,8 @@ function createInitialState() {
     lastMinigameId: null,
     turnBusy: false,
     activeDiceBonus: null,
-    players: []
+    players: [],
+    spectators: []
   };
 }
 
@@ -162,6 +174,15 @@ function makePlayer({ id, name, avatar, color, isBot = false, peerId = null }) {
 // NETWORKING (PeerJS)
 // ============================================================
 const net = new NetworkManager({
+  getRoomInfo: () => ({
+    hostName: state.players[0]?.name || 'Boss',
+    playersCount: state.players.length,
+    maxPlayers: MAX_PLAYERS,
+    spectatorsCount: (state.spectators || []).length,
+    phase: state.phase,
+    round: state.round,
+    maxTurns: state.maxTurns
+  }),
   onStatus: (msg) => {
     el.netStatus.textContent = msg;
   },
@@ -176,6 +197,15 @@ const net = new NetworkManager({
       return;
     }
     if (isHost) {
+      // Remove if spectator
+      const specIdx = (state.spectators || []).findIndex((s) => s.peerId === peerId);
+      if (specIdx >= 0) {
+        const sp = state.spectators[specIdx];
+        state.spectators.splice(specIdx, 1);
+        showToast(`👋 ${sp.name} ha smesso di guardare.`, true);
+        syncAll();
+        return;
+      }
       const p = state.players.find((pl) => pl.peerId === peerId);
       if (p) {
         if (state.phase === 'lobby') {
@@ -183,7 +213,7 @@ const net = new NetworkManager({
         } else {
           p.isBot = true;
           p.name = p.name + ' (Bot)';
-          showToast(`${p.avatar} ${p.name} ha preso il controllo!`);
+          showToast(`${p.avatar} ${p.name} ha preso il controllo!`, true);
         }
         syncAll();
       }
@@ -212,18 +242,36 @@ function broadcastEvent(type, payload = {}) {
 function handleHostReceive(peerId, msg) {
   switch (msg.type) {
     case 'HELLO': {
+      const joinName = (msg.name || 'Giocatore').slice(0, 12);
+      const joinAvatar = msg.avatar || '🐸';
+      const joinColor = msg.color || '#4cd4ff';
+
+      // If match already started or room full -> admit as LIVE SPECTATOR!
       if (state.phase !== 'lobby' || state.players.length >= MAX_PLAYERS) {
-        net.sendToPeer(peerId, { type: 'REJECT', reason: 'Stanza piena o partita già iniziata.' });
+        const specId = 'spec-' + peerId.slice(-6);
+        if (!state.spectators) state.spectators = [];
+        if (!state.spectators.find((s) => s.peerId === peerId)) {
+          state.spectators.push({ id: specId, name: joinName, avatar: joinAvatar, color: joinColor, peerId });
+        }
+        net.sendToPeer(peerId, {
+          type: 'WELCOME_SPECTATOR',
+          spectatorId: specId,
+          state,
+          activeMgId: state.phase === 'minigame' ? state.lastMinigameId : null
+        });
+        showToast(`👀 ${joinAvatar} ${joinName} guarda come Spettatore!`, true);
+        syncAll();
         return;
       }
+
       const id = 'p-' + peerId.slice(-6);
       if (!state.players.find((p) => p.peerId === peerId)) {
         state.players.push(
           makePlayer({
             id,
-            name: (msg.name || 'Giocatore').slice(0, 12),
-            avatar: msg.avatar || '🐸',
-            color: msg.color || '#4cd4ff',
+            name: joinName,
+            avatar: joinAvatar,
+            color: joinColor,
             isBot: false,
             peerId
           })
@@ -284,8 +332,45 @@ function handleClientReceive(msg) {
       backToHome();
       break;
     case 'WELCOME':
+      isSpectator = false;
       myPlayerId = msg.playerId;
       state = msg.state;
+      showScreen('lobby');
+      renderLobby();
+      break;
+    case 'WELCOME_SPECTATOR':
+      isSpectator = true;
+      myPlayerId = msg.spectatorId;
+      state = msg.state;
+      if (state.phase === 'minigame' && msg.activeMgId) {
+        startClientOnlineMinigame(msg.activeMgId, true);
+      } else if (state.phase === 'board') {
+        enterBoardScreen();
+        showToast('👀 Sei entrato come Spettatore! Giocherai nella prossima partita!');
+      } else if (state.phase === 'podium') {
+        showScreen('podium');
+        el.btnPlayAgain.classList.add('hidden');
+        el.podiumWaitHint.classList.remove('hidden');
+      } else {
+        showScreen('lobby');
+        renderLobby();
+      }
+      break;
+    case 'RETURN_LOBBY':
+      if (confettiStop) { confettiStop(); confettiStop = null; }
+      if (activeMgHandle) { activeMgHandle.cleanup(); activeMgHandle = null; }
+      state = msg.state;
+      // Check if we were promoted from spectator to player!
+      {
+        const myPeer = net.myPeerId;
+        const promoted = state.players.find((p) => p.id === myPlayerId || (myPeer && p.peerId === myPeer));
+        if (promoted) {
+          myPlayerId = promoted.id;
+          isSpectator = false;
+        } else {
+          isSpectator = true;
+        }
+      }
       showScreen('lobby');
       renderLobby();
       break;
@@ -369,7 +454,7 @@ function showScreen(name) {
     boardRenderer.stop();
   }
   // Switch upbeat Mario Party background music per screen!
-  if (name === 'home' || name === 'arcade' || name === 'lobby') {
+  if (name === 'home' || name === 'public' || name === 'arcade' || name === 'lobby') {
     sfx.setMusic?.('lobby');
   } else if (name === 'board') {
     sfx.setMusic?.(isFeverRound() ? 'board_fever' : 'board');
@@ -627,6 +712,14 @@ function startArcadeMinigame(mg) {
         };
       }
     });
+
+    if (isSpectator) {
+      el.mgArena.querySelectorAll('.touch-joy-zone, .touch-action-btn').forEach((n) => n.classList.add('hidden'));
+      const pill = document.createElement('div');
+      pill.className = 'mg-spectator-pill';
+      pill.textContent = '👀 MODALITÀ SPETTATORE — Giocherai nella prossima partita!';
+      el.mgArena.appendChild(pill);
+    }
   };
 }
 
@@ -705,6 +798,7 @@ function backToHome() {
     confettiStop = null;
   }
   closeModal();
+  isSpectator = false;
   state = createInitialState();
   showScreen('home');
 }
@@ -776,11 +870,17 @@ function renderBoardUI() {
   el.turnPlayerName.textContent = `Tocca a ${active.name}`;
 
   const canAct =
+    !isSpectator &&
     !state.turnBusy &&
     !active.isBot &&
     (mode === 'local' || active.id === myPlayerId);
 
-  if (active.isBot) {
+  el.boardSpectatorBanner.classList.toggle('hidden', !isSpectator);
+  el.btnRollDice.classList.toggle('hidden', isSpectator);
+
+  if (isSpectator) {
+    el.turnInstruction.textContent = `👀 Spettatore — tifa con le emoji qui sotto!`;
+  } else if (active.isBot) {
     el.turnInstruction.textContent = 'Il Bot sta calcolando la malefatta...';
   } else if (canAct) {
     el.turnInstruction.textContent = state.activeDiceBonus
@@ -1217,11 +1317,16 @@ function startMinigamePhase() {
   }
 }
 
-function startClientOnlineMinigame(mgId) {
+function startClientOnlineMinigame(mgId, autoStart = false) {
   const mg = MINIGAMES.find((m) => m.id === mgId) || MINIGAMES[0];
   mgSession.mg = mg;
-  const me = state.players.find((p) => p.id === myPlayerId) || state.players[0];
+  const me = isSpectator
+    ? { id: '__spectator__', name: 'Spettatore', avatar: '👀', isBot: false }
+    : (state.players.find((p) => p.id === myPlayerId) || state.players[0]);
   openMinigameIntroForPlayer(me, mg);
+  if (autoStart && typeof el.btnMgReady.onclick === 'function') {
+    el.btnMgReady.onclick();
+  }
 }
 
 function nextLocalMinigamePlayer() {
@@ -1255,7 +1360,10 @@ function openMinigameIntroForPlayer(player, mg, showPassLabel = false) {
     el.mgIntroTurn.classList.add('hidden');
   }
 
-  if (mode === 'online' && !isHost) {
+  if (mode === 'online' && isSpectator) {
+    el.btnMgReady.disabled = true;
+    el.btnMgReady.textContent = '👀 Modalità Spettatore — Attendi il via...';
+  } else if (mode === 'online' && !isHost) {
     el.btnMgReady.disabled = true;
     el.btnMgReady.textContent = '⏳ In attesa del Boss Stanza...';
   } else {
@@ -1282,10 +1390,10 @@ function openMinigameIntroForPlayer(player, mg, showPassLabel = false) {
 
     activeMgHandle = runPvPMinigame(mg.id, el.mgArena, {
       players: arenaPlayers,
-      myPlayerId: player.id,
+      myPlayerId: isSpectator ? '__spectator__' : player.id,
       isAuthority: isAuth,
       onSendInput: (input) => {
-        if (mode === 'online' && !isHost) {
+        if (mode === 'online' && !isHost && !isSpectator) {
           net.sendToHost({ type: 'MG_INPUT', playerId: myPlayerId, input });
         }
       },
@@ -1320,6 +1428,14 @@ function openMinigameIntroForPlayer(player, mg, showPassLabel = false) {
         }
       }
     });
+
+    if (isSpectator) {
+      el.mgArena.querySelectorAll('.touch-joy-zone, .touch-action-btn').forEach((n) => n.classList.add('hidden'));
+      const pill = document.createElement('div');
+      pill.className = 'mg-spectator-pill';
+      pill.textContent = '👀 MODALITÀ SPETTATORE — Giocherai nella prossima partita!';
+      el.mgArena.appendChild(pill);
+    }
   };
 }
 
@@ -1463,7 +1579,62 @@ function showPodiumScreen(bonuses, ranking) {
     )
     .join('');
 
+  el.btnPlayAgain.classList.toggle('hidden', mode === 'online' && !isHost);
+  el.podiumWaitHint.classList.toggle('hidden', !(mode === 'online' && !isHost));
   startConfetti();
+}
+
+function returnToLobby() {
+  if (confettiStop) { confettiStop(); confettiStop = null; }
+  if (activeMgHandle) { activeMgHandle.cleanup(); activeMgHandle = null; }
+  if (mode === 'online' && !isHost) return;
+
+  // Reset all current players for a fresh match
+  state.players.forEach((p) => {
+    p.space = 0;
+    p.coins = 10;
+    p.stars = 0;
+    p.item = null;
+    p.shield = false;
+    p.totalCoinsEarned = 10;
+    p.minigamesWon = 0;
+  });
+
+  // Automatically promote waiting spectators into players (up to MAX_PLAYERS)!
+  const waitingSpecs = state.spectators || [];
+  const stillSpectating = [];
+  for (const sp of waitingSpecs) {
+    if (state.players.length < MAX_PLAYERS && !state.players.find((p) => p.peerId === sp.peerId)) {
+      state.players.push(
+        makePlayer({
+          id: 'p-' + (sp.peerId ? sp.peerId.slice(-6) : Date.now()),
+          name: sp.name,
+          avatar: sp.avatar,
+          color: sp.color,
+          isBot: false,
+          peerId: sp.peerId
+        })
+      );
+    } else {
+      stillSpectating.push(sp);
+    }
+  }
+  state.spectators = stillSpectating;
+  state.phase = 'lobby';
+  state.round = 1;
+  state.currentPlayerIndex = 0;
+  state.turnBusy = false;
+  state.activeDiceBonus = null;
+  isSpectator = false;
+
+  if (boardRenderer) boardRenderer.resetVisualPositions();
+  showScreen('lobby');
+  renderLobby();
+
+  if (mode === 'online' && isHost) {
+    broadcastEvent('RETURN_LOBBY', { state });
+    syncAll();
+  }
 }
 
 function startConfetti() {
@@ -1584,35 +1755,141 @@ el.btnCreateOnline.addEventListener('click', async () => {
   }
 });
 
-el.btnJoinOnline.addEventListener('click', async () => {
-  sfx.click();
-  const code = el.inputRoomCode.value.trim().toUpperCase();
-  if (code.length < 4) {
-    showHomeStatus('Inserisci il codice stanza di 4 caratteri.');
+async function joinOnlineRoomByCode(code, statusFn = showHomeStatus) {
+  const cleanCode = code.trim().toUpperCase();
+  if (cleanCode.length < 4) {
+    statusFn('Inserisci il codice stanza di 4 caratteri.');
     return;
   }
   const profile = getProfile();
-  showHomeStatus(`Connessione a ${code}...`);
-  el.btnJoinOnline.disabled = true;
+  statusFn(`Connessione a ${cleanCode}...`);
 
   try {
-    await net.joinRoom(code);
+    await net.joinRoom(cleanCode);
     mode = 'online';
     isHost = false;
-    el.lobbyTitle.textContent = `🥂 STANZA ${code}`;
-    el.displayRoomCode.textContent = code;
+    isSpectator = false;
+    el.lobbyTitle.textContent = `🥂 STANZA ${cleanCode}`;
+    el.displayRoomCode.textContent = cleanCode;
     net.sendToHost({
       type: 'HELLO',
       name: profile.name,
       avatar: profile.avatar,
       color: profile.color
     });
-    showHomeStatus('');
+    statusFn('');
   } catch (err) {
-    showHomeStatus(err.message || 'Stanza non trovata.');
-  } finally {
-    el.btnJoinOnline.disabled = false;
+    statusFn(err.message || 'Stanza non trovata.');
   }
+}
+
+async function refreshPublicRooms() {
+  el.publicStatus.textContent = '🔍 Cerco feste aperte in giro...';
+  el.publicRoomsList.innerHTML = '';
+  el.btnRefreshPublic.disabled = true;
+
+  try {
+    const rooms = await net.scanPublicRooms();
+    el.publicStatus.textContent = rooms.length
+      ? `🎉 Trovate ${rooms.length} stanze pubbliche attive!`
+      : '';
+
+    if (rooms.length === 0) {
+      el.publicRoomsList.innerHTML = `
+        <div class="public-empty-box">
+          😴 Nessuna stanza pubblica aperta al momento.<br/>
+          Premi <strong>"➕ APRI NUOVA STANZA PUBBLICA"</strong> qui sopra per iniziare la festa!
+        </div>
+      `;
+    } else {
+      rooms.forEach((r) => {
+        const card = document.createElement('div');
+        card.className = 'public-room-card';
+        const inLobby = r.phase === 'lobby' && r.playersCount < r.maxPlayers;
+        const statusText = inLobby
+          ? `🟢 In Lobby • ${r.playersCount}/${r.maxPlayers} giocatori`
+          : `👀 In corso (Turno ${r.round}/${r.maxTurns}) • ${r.playersCount}/${r.maxPlayers}`;
+        card.innerHTML = `
+          <div class="public-room-info">
+            <div class="public-room-title">${r.label}</div>
+            <div class="public-room-meta">👑 ${r.hostName} • ${statusText}</div>
+          </div>
+          <button class="btn ${inLobby ? 'btn-lime' : 'btn-accent'} btn-sm">
+            ${inLobby ? 'ENTRA! 🚀' : '👀 GUARDA'}
+          </button>
+        `;
+        card.querySelector('button').addEventListener('click', () => {
+          sfx.click();
+          joinOnlineRoomByCode(r.code, (m) => { el.publicStatus.textContent = m; });
+        });
+        el.publicRoomsList.appendChild(card);
+      });
+    }
+  } catch (err) {
+    el.publicStatus.textContent = err.message || 'Errore nella ricerca stanze.';
+  } finally {
+    el.btnRefreshPublic.disabled = false;
+  }
+}
+
+el.btnOpenPublic.addEventListener('click', () => {
+  sfx.click();
+  showScreen('public');
+  refreshPublicRooms();
+});
+
+el.btnLeavePublic.addEventListener('click', () => {
+  sfx.click();
+  showScreen('home');
+});
+
+el.btnRefreshPublic.addEventListener('click', () => {
+  sfx.click();
+  refreshPublicRooms();
+});
+
+el.btnCreatePublic.addEventListener('click', async () => {
+  sfx.click();
+  const profile = getProfile();
+  el.publicStatus.textContent = '🌐 Apertura stanza pubblica...';
+  el.btnCreatePublic.disabled = true;
+
+  try {
+    const { roomCode, peerId, slotLabel } = await net.createPublicRoom();
+    mode = 'online';
+    isHost = true;
+    isSpectator = false;
+    myPlayerId = 'p-host';
+    state = createInitialState();
+    state.players.push(
+      makePlayer({
+        id: myPlayerId,
+        name: profile.name,
+        avatar: profile.avatar,
+        color: profile.color,
+        isBot: false,
+        peerId
+      })
+    );
+
+    el.lobbyTitle.textContent = `🌐 ${slotLabel || 'PUBBLICA'}`;
+    el.displayRoomCode.textContent = roomCode;
+    el.qrContainer.classList.add('hidden');
+    el.publicStatus.textContent = '';
+    showScreen('lobby');
+    renderLobby();
+  } catch (err) {
+    el.publicStatus.textContent = err.message || 'Impossibile aprire una stanza pubblica.';
+  } finally {
+    el.btnCreatePublic.disabled = false;
+  }
+});
+
+el.btnJoinOnline.addEventListener('click', async () => {
+  sfx.click();
+  el.btnJoinOnline.disabled = true;
+  await joinOnlineRoomByCode(el.inputRoomCode.value, showHomeStatus);
+  el.btnJoinOnline.disabled = false;
 });
 
 el.btnPlayLocal.addEventListener('click', () => {
@@ -1794,6 +2071,11 @@ el.btnUseItem.addEventListener('click', () => {
 });
 
 el.btnPlayAgain.addEventListener('click', () => {
+  sfx.click();
+  returnToLobby();
+});
+
+el.btnPodiumExit.addEventListener('click', () => {
   sfx.click();
   backToHome();
 });
