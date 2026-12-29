@@ -50,6 +50,20 @@ export const ITEMS = [
     icon: '🔮',
     cost: 14,
     desc: 'Ti porta a 2 caselle prima della Stella!'
+  },
+  {
+    id: 'triple_dice',
+    name: 'Dado Triplo',
+    icon: '🎲🎲🎲',
+    cost: 12,
+    desc: 'Lancia 3 DADI in questo turno (3–18 passi)!'
+  },
+  {
+    id: 'ghost_boo',
+    name: 'Fantasma Ladro',
+    icon: '👻',
+    cost: 15,
+    desc: 'Scegli un rivale: ruba 8 🪙 oppure 1 STELLA ⭐ (se hai 20 🪙)!'
   }
 ];
 

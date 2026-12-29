@@ -11,8 +11,9 @@ Un gioco party multiplayer ignorante e spumeggiante in stile **Mario Party**, pr
   - 🧨 **Botti Galattici** — caos totale con più caselle Evento, Sfida e Negozio!
   - 🏝️ **Isola Prosecco** — percorso esteso con colpi di scena!
 - **🔥 Ultimi 2 Turni FEVER & Spallate sul Tabellone**: negli ultimi 2 turni le Stelle scendono a `15 🪙`, Blu `+6 🪙`, Rosse `-6 🪙`, atterrare su un rivale innesca una **Spallata ruba-monete**, e sulla casella Duello `⚔️` scegli tu chi derubare!
-- **🎒 5 Oggetti Speciali**: Dado Doppio, Fungo Turbo, Scudo Party, Calamita Monete e Teletrasporto Stella.
-- **🎮 19 Minigiochi 3D PvP Tutti-Contro-Tutti (WebGL / Three.js)** — ispirati a **Mario Party** e **Fall Guys**, con animazioni squash-and-stretch dei personaggi, joystick touch a schermo, supporto verticale & orizzontale, arene che si espandono dinamicamente e fino a 12 giocatori insieme:
+- **🎒 7 Oggetti Speciali**: Dado Doppio, **Dado Triplo (3–18 passi!)**, Fungo Turbo, Scudo Party, Calamita Monete, Teletrasporto Stella e **👻 Fantasma Ladro (ruba 8 monete o 1 STELLA!)**.
+- **🎰 Roulette Minigiochi + 4 Stelle Bonus**: estrazione animata prima di ogni minigioco e 4 Stelle Bonus sul podio (Riccone, Campione Minigiochi, Maratoneta, Caselle Rosse).
+- **🎮 20 Minigiochi 3D PvP Tutti-Contro-Tutti (WebGL / Three.js)** — ispirati a **Mario Party** e **Fall Guys**, con animazioni squash-and-stretch dei personaggi, joystick touch a schermo, supporto verticale & orizzontale, arene che si espandono dinamicamente e fino a 12 giocatori insieme:
   1. **Autoscontro 3D** 💥 — respingenti da flipper, Power-Up Gigante & Turbo, piattaforma che si restringe!
   2. **Ruba la Corona 3D** 👑 — muri di copertura, 2 portali teletrasporto e serie x3!
   3. **Patata Bollente 3D** 💣 — pilastri, molle di salto e bonus BRIVIDO (+10) all'ultimo secondo!
@@ -32,6 +33,7 @@ Un gioco party multiplayer ignorante e spumeggiante in stile **Mario Party**, pr
   17. **Pagine Schiacciatutto 3D** 📚 — *Mario Party Booksquirm*: corri nei buchi luminosi prima che la pagina gigante ti schiacci!
   18. **Pinguini Valanga 3D** 🐧 — *Mario Party Pushy Penguins*: schiva le ondate di pinguini 3D e Pinguini Reali sul ghiaccio!
   19. **Calcia-Bombe 3D** 💣 — Bob-ombe camminanti 3D: calcia le bombe contro gli avversari prima del BOOM!
+  20. **Corda Infuocata 3D** 🔥 — *Mario Party Hot Rope Jump*: salta la corda di fuoco 3D con finte di velocità!
 - **🏆 Stelle Bonus & Podio Finale**: Stella Riccone e Stella Minigiochi con coriandoli.
 
 ## 🚀 Come pubblicarlo su GitHub Pages (in 1 minuto)

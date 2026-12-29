@@ -982,3 +982,265 @@ export function startBombKick3D(arenaEl, cfg) {
   rafId = requestAnimationFrame(loop);
   return cleanup;
 }
+
+// ============================================================
+// 20. CORDA INFUOCATA 3D — Mario Party Hot Rope Jump!
+// Rotating parabolic 3D fire-rope with surprise speed feints (Fast / Slow / Turbo)!
+// ============================================================
+export function startHotRope3D(arenaEl, cfg) {
+  const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
+  const { scene, camera, tickCountdown, showBanner, setHudPill, setSpectator, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x1c050d, fogDensity: 0.011, fov: 53 });
+  const fx = new Particles3D(scene);
+
+  const s = getArenaScale(roster.length);
+  const span = 8.4 * s;
+  camera.position.set(0, 7.2 * s, 14.5 * s);
+  camera.lookAt(0, 1.6, 0);
+
+  // Glowing lava below
+  const lava = new THREE.Mesh(
+    new THREE.PlaneGeometry(90, 90),
+    new THREE.MeshBasicMaterial({ color: 0x8f1d00 })
+  );
+  lava.rotation.x = -Math.PI / 2;
+  lava.position.y = -2.4;
+  scene.add(lava);
+
+  // Volcanic stone bridge
+  const bridge = new THREE.Mesh(
+    new THREE.BoxGeometry(span * 2 + 1.6, 1.1, 4.6),
+    new THREE.MeshStandardMaterial({ map: getCheckerTexture('#3d2336', '#291524', 6), roughness: 0.5 })
+  );
+  bridge.position.y = -0.55;
+  bridge.receiveShadow = true;
+  scene.add(bridge);
+
+  // Left & Right Fire-Rope Anchor Towers
+  const towerMat = new THREE.MeshStandardMaterial({ color: 0xff5400, emissive: 0x661500, metalness: 0.5, roughness: 0.3 });
+  [-span - 0.5, span + 0.5].forEach((tx) => {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 4.6, 12), towerMat);
+    t.position.set(tx, 2.3, 0);
+    t.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa5500 }));
+    cap.position.set(tx, 4.6, 0);
+    scene.add(t, cap);
+  });
+
+  // Parabolic 3D Fire Rope made of 17 glowing fireballs!
+  const ropeBeads = [];
+  const beadGeo = new THREE.SphereGeometry(0.42, 10, 10);
+  const beadMat = new THREE.MeshStandardMaterial({ color: 0xff9e00, emissive: 0xff3b00, emissiveIntensity: 0.9 });
+  const beadCount = 17;
+  for (let i = 0; i < beadCount; i++) {
+    const m = new THREE.Mesh(beadGeo, beadMat);
+    scene.add(m);
+    ropeBeads.push(m);
+  }
+
+  // Danger flash strip on the floor showing exact rope-pass line
+  const warnLine = new THREE.Mesh(
+    new THREE.PlaneGeometry(span * 2, 0.65),
+    new THREE.MeshBasicMaterial({ color: 0xff2a55, transparent: true, opacity: 0.35 })
+  );
+  warnLine.rotation.x = -Math.PI / 2;
+  warnLine.position.y = 0.03;
+  scene.add(warnLine);
+
+  const fighters = roster.map((p, idx) => {
+    const isMe = p.id === myPlayerId;
+    const mesh = buildFighter3D(colorToHex(p.color), isMe);
+    const frac = roster.length === 1 ? 0 : (idx / (roster.length - 1)) - 0.5;
+    const x = frac * (span * 1.45);
+    const z = (idx % 2 === 0 ? -0.55 : 0.55);
+    mesh.position.set(x, 0, z);
+    scene.add(mesh);
+    return {
+      id: p.id, name: p.name, isBot: Boolean(p.isBot), isMe, mesh,
+      x, y: 0, z, vy: 0, vx: 0, vz: 0, alive: true, score: 0
+    };
+  });
+
+  let ropeAngle = 0.4; // starts high in the air so players have time to read it!
+  let ropeSpeed = 2.6;
+  let speedMode = 'normal'; // 'normal' | 'fast' | 'slow'
+  let jumpsCleared = 0;
+  let passChecked = false;
+  let myInput = { dash: false };
+  let timeLeft = 28;
+  let netAcc = 0;
+  let stopped = false;
+  let lastTs = performance.now();
+  let rafId = null;
+
+  onScore(0);
+  onTimer(timeLeft);
+
+  const gamepad = createTouchGamepad(arenaEl, {
+    showJoystick: false,
+    actionLabel: '🦘 SALTA!',
+    actionStyle: 'touch-hold-center',
+    onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(16); }
+  });
+
+  function cleanup() { stopped = true; cancelAnimationFrame(rafId); gamepad.destroy(); dispose(); }
+  function finishGame() {
+    cleanup();
+    const map = {};
+    fighters.forEach((f) => { map[f.id] = Math.round(f.score); });
+    const me = fighters.find((f) => f.id === myPlayerId);
+    onFinish(me ? Math.round(me.score) : 0, map);
+  }
+
+  function loop(ts) {
+    if (stopped) return;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    const counting = tickCountdown(dt);
+    if (counting) myInput.dash = false;
+
+    if (!counting && !isFinishing()) {
+      timeLeft = Math.max(0, timeLeft - dt);
+      onTimer(Math.ceil(timeLeft));
+
+      if (!isAuthority) {
+        netAcc += dt;
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: 0, iz: 0, dash: myInput.dash }); myInput.dash = false; }
+        const snap = getSnapshot();
+        if (snap) {
+          ropeAngle = snap.ra ?? ropeAngle;
+          jumpsCleared = snap.jc ?? jumpsCleared;
+          speedMode = snap.sm ?? speedMode;
+          for (const sf of snap.f || []) {
+            const f = fighters.find((x) => x.id === sf.id);
+            if (f) { f.y += (sf.y - f.y) * 0.55; f.z += (sf.z - f.z) * 0.55; f.alive = sf.a; f.score = sf.s; }
+          }
+        }
+      } else {
+        const baseSpd = Math.min(5.2, 2.65 + jumpsCleared * 0.14);
+        const mult = speedMode === 'fast' ? 1.38 : speedMode === 'slow' ? 0.62 : 1.0;
+        ropeSpeed = baseSpd * mult;
+        ropeAngle += ropeSpeed * dt;
+
+        const sinA = Math.sin(ropeAngle);
+        const cosA = Math.cos(ropeAngle);
+
+        // Reset passCheck when rope is high in the air
+        if (sinA > 0.4) passChecked = false;
+
+        // Rope sweeps right under players' feet!
+        if (sinA < -0.92 && !passChecked) {
+          passChecked = true;
+          jumpsCleared++;
+          sfx.click();
+
+          // Surprise Mario Party speed changes every 2-3 jumps!
+          if (jumpsCleared >= 3 && jumpsCleared % 3 === 0) {
+            const modes = ['normal', 'fast', 'slow'];
+            speedMode = modes[Math.floor(Math.random() * modes.length)];
+            if (speedMode === 'fast') { showBanner('🔥 TURBO CORDA!', '#ff2a55'); sfx.horn(); }
+            else if (speedMode === 'slow') { showBanner('🐌 FINTA LENTA!', '#00f5d4'); sfx.click(); }
+          }
+
+          for (const f of fighters) {
+            if (!f.alive) continue;
+            if (f.y < 0.72) {
+              f.alive = false;
+              f.vy = 10; f.vz = 11;
+              fx.burst(f.mesh.position, 0xff3b00, 22, 11);
+              showBanner(`🔥 ${f.name} BRUCIATO!`, '#ff2a55');
+              triggerShake(0.45);
+              sfx.boom();
+              if (f.isMe) sfx.vibrate(65);
+            } else {
+              f.score += 6;
+              if (f.isMe) sfx.coin();
+            }
+          }
+        }
+
+        for (const f of fighters) {
+          if (!f.alive) { f.z += f.vz * dt; f.vy -= 24 * dt; f.y += f.vy * dt; continue; }
+
+          let wantJump = false;
+          if (f.id === myPlayerId) { wantJump = myInput.dash; myInput.dash = false; }
+          else if (!f.isBot) {
+            const ri = remoteInputs.get(f.id);
+            if (ri) { wantJump = ri.dash; ri.dash = false; }
+          } else {
+            // Bot jumps when fire-rope approaches the bottom (falling side cosA < 0, sinA < -0.55)
+            if (cosA < 0 && sinA < -0.48 && sinA > -0.88 && f.y <= 0.05 && Math.random() > 0.08) {
+              wantJump = true;
+            }
+          }
+
+          if (wantJump && f.y <= 0.05) {
+            f.vy = 13.0;
+            fx.burst(f.mesh.position, 0xffd60a, 6, 4);
+          }
+          f.vy -= 29 * dt;
+          f.y = Math.max(0, f.y + f.vy * dt);
+          if (f.y === 0) f.vy = 0;
+        }
+
+        const alive = fighters.filter((f) => f.alive);
+        if (alive.length <= 1) {
+          if (alive[0]) alive[0].score += 20;
+          scheduleFinish(alive[0] ? `🏆 VINCE ${alive[0].name}!` : '🏁 FINE!', finishGame);
+        }
+
+        netAcc += dt;
+        if (netAcc >= 0.05) {
+          netAcc = 0;
+          onBroadcastSnap({
+            ra: ropeAngle, jc: jumpsCleared, sm: speedMode,
+            f: fighters.map((f) => ({ id: f.id, y: f.y, z: f.z, a: f.alive, s: f.score }))
+          });
+        }
+      }
+    }
+
+    // Position the 17 parabolic fireballs of the 3D rope!
+    const sinA = Math.sin(ropeAngle);
+    const cosA = Math.cos(ropeAngle);
+    const maxR = 4.35;
+    for (let i = 0; i < beadCount; i++) {
+      const t = i / (beadCount - 1); // 0..1
+      const x = -span + t * (span * 2);
+      const sag = Math.sin(t * Math.PI); // 0 at towers, 1 at center
+      const r = sag * maxR;
+      const y = 4.55 + sinA * r;
+      const z = cosA * r * 0.85;
+      ropeBeads[i].position.set(x, Math.max(0.22, y), z);
+      ropeBeads[i].scale.setScalar(0.85 + Math.sin(ts * 0.02 + i) * 0.18);
+    }
+
+    warnLine.material.opacity = sinA < -0.5 ? 0.85 : 0.2;
+
+    const aliveCount = fighters.filter((f) => f.alive).length;
+    setHudPill(
+      `🔥 SALTI: ${jumpsCleared} • IN VITA: ${aliveCount}/${fighters.length}`,
+      speedMode === 'fast' ? '#ff2a55' : speedMode === 'slow' ? '#00f5d4' : '#ff9e00',
+      '#090314'
+    );
+
+    for (const f of fighters) {
+      f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, 0, f.y > 0.1 || !f.alive, ts, 1.0);
+      updateLabel(f.id, f.name, f.isMe, f.mesh.position, f.alive);
+      if (f.isMe) { onScore(Math.round(f.score)); setSpectator(!f.alive); gamepad.setVisible(f.alive); }
+    }
+
+    fx.update(dt);
+    renderWithShake(dt);
+
+    if (timeLeft <= 0 && !isFinishing()) {
+      const w = [...fighters].sort((a, b) => b.score - a.score)[0];
+      scheduleFinish(w ? `🏆 VINCE ${w.name}!` : '🏁 FINE!', finishGame);
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  rafId = requestAnimationFrame(loop);
+  return cleanup;
+}

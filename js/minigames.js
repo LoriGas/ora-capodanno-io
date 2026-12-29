@@ -21,8 +21,9 @@ import {
 import {
   startBombKick3D,
   startBookSquirm3D,
+  startHotRope3D,
   startPushyPenguins3D
-} from './minigamesParty.js?v=23';
+} from './minigamesParty.js?v=30';
 
 export const MINIGAMES = [
   {
@@ -157,6 +158,13 @@ export const MINIGAMES = [
     icon: '💣',
     duration: 26,
     desc: 'Bob-ombe camminanti ti inseguono sull\'isola! Premi 💥 CALCIA! per spararle contro gli amici prima del BOOM!'
+  },
+  {
+    id: 'hot_rope_3d',
+    title: 'Corda Infuocata 3D',
+    icon: '🔥',
+    duration: 28,
+    desc: 'Stile Mario Party Hot Rope Jump! Salta la corda di fuoco 3D quando passa a terra e occhio alle finte VELOCE / LENTA!'
   }
 ];
 
@@ -237,7 +245,8 @@ export function runPvPMinigame(mgId, arenaEl, config) {
     soccer_chaos_3d: startSoccerChaos3D,
     book_squirm_3d: startBookSquirm3D,
     pushy_penguins_3d: startPushyPenguins3D,
-    bomb_kick_3d: startBombKick3D
+    bomb_kick_3d: startBombKick3D,
+    hot_rope_3d: startHotRope3D
   };
 
   const startFn = runners[mgId] || startBumper3D;

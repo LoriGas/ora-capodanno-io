@@ -1,7 +1,7 @@
 import { sfx } from './audio.js?v=23';
-import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=23';
-import { BoardRenderer } from './boardRenderer.js?v=23';
-import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=23';
+import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=30';
+import { BoardRenderer } from './boardRenderer.js?v=30';
+import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=30';
 import { NetworkManager } from './network.js?v=27';
 
 // ============================================================
@@ -166,7 +166,9 @@ function makePlayer({ id, name, avatar, color, isBot = false, peerId = null }) {
     item: null,
     shield: false,
     totalCoinsEarned: 10,
-    minigamesWon: 0
+    minigamesWon: 0,
+    totalSteps: 0,
+    redHits: 0
   };
 }
 
@@ -943,18 +945,77 @@ async function startTurn() {
     await sleep(700);
     if (state.phase !== 'board') return;
     if (active.item) {
-      executeUseItem(active);
+      await executeUseItem(active);
       await sleep(600);
     }
     executeRollTurn();
   }
 }
 
-function executeUseItem(player) {
+async function executeUseItem(player) {
   if (!isHost || !player.item) return;
   const board = getBoard(state.boardId);
   const itemId = player.item;
   player.item = null;
+
+  if (itemId === 'ghost_boo') {
+    const rivals = state.players.filter((p) => p.id !== player.id);
+    if (rivals.length === 0) return;
+    rivals.sort((a, b) => b.stars - a.stars || b.coins - a.coins);
+    let target = rivals[0];
+
+    if (!player.isBot && rivals.length > 1) {
+      const pickedId = await askPlayerChoice(player, {
+        icon: '👻',
+        title: 'FANTASMA LADRO! Scegli la vittima!',
+        body: 'Scegli a chi mandare il Fantasma per rubare monete o una Stella!',
+        buttons: rivals.slice(0, 4).map((r) => ({
+          label: `${r.avatar} ${r.name} (⭐${r.stars} • 🪙${r.coins})`,
+          value: r.id,
+          variant: 'btn-secondary'
+        }))
+      });
+      target = rivals.find((r) => r.id === pickedId) || rivals[0];
+    }
+
+    let stealStar = target.stars > 0 && player.coins >= 20;
+    if (!player.isBot && stealStar) {
+      const modeChoice = await askPlayerChoice(player, {
+        icon: '👻',
+        title: `Cosa rubi a ${target.name}?`,
+        body: `Hai ${player.coins} 🪙. Il Fantasma può soffiare 1 STELLA (costa 20 🪙) o fino a 8 🪙 gratis!`,
+        buttons: [
+          { label: '⭐ RUBA 1 STELLA! (-20 🪙)', value: 'star', variant: 'btn-primary' },
+          { label: '🪙 Ruba 8 monete (gratis)', value: 'coins', variant: 'btn-secondary' }
+        ]
+      });
+      stealStar = modeChoice === 'star';
+    }
+
+    if (target.shield) {
+      target.shield = false;
+      playSfx('bad', true);
+      triggerBoardFX(target.space, '🛡️ FANTASMA PARATO!', '#4cd4ff');
+      showToast(`🛡️ Lo Scudo di ${target.name} scaccia il Fantasma Ladro!`, true);
+    } else if (stealStar && target.stars > 0 && player.coins >= 20) {
+      player.coins -= 20;
+      target.stars -= 1;
+      player.stars += 1;
+      playSfx('horn', true);
+      triggerBoardFX(player.space, '👻⭐ STELLA RUBATA!', '#ff006e');
+      showToast(`👻 CLAMOROSO! ${player.name} RUBA 1 STELLA a ${target.name}! 😱`, true);
+    } else {
+      const stolen = Math.min(8, target.coins);
+      target.coins -= stolen;
+      player.coins += stolen;
+      player.totalCoinsEarned += stolen;
+      playSfx('coin', true);
+      triggerBoardFX(player.space, `👻 +${stolen} 🪙!`, '#c77dff');
+      showToast(`👻 ${player.name} manda il Fantasma e ruba ${stolen} 🪙 a ${target.name}!`, true);
+    }
+    syncAll();
+    return;
+  }
 
   if (itemId === 'magnet') {
     const rivals = state.players.filter((p) => p.id !== player.id && p.coins > 0);
@@ -1026,11 +1087,17 @@ async function executeRollTurn() {
     const d2 = 1 + Math.floor(Math.random() * 6);
     steps += d2;
     rollText = `🎲🎲 ${player.name} tira DOPPIO: ${steps} passi!`;
+  } else if (state.activeDiceBonus === 'triple_dice') {
+    const d2 = 1 + Math.floor(Math.random() * 6);
+    const d3 = 1 + Math.floor(Math.random() * 6);
+    steps += d2 + d3;
+    rollText = `🎲🎲🎲 ${player.name} tira TRIPLO: ${steps} PASSI! 🚀`;
   } else if (state.activeDiceBonus === 'turbo') {
     steps += 3;
     rollText = `🍄 ${player.name} vola con Turbo: ${steps} passi!`;
   }
   state.activeDiceBonus = null;
+  player.totalSteps = (player.totalSteps || 0) + steps;
 
   el.diceFace.textContent = String(steps);
   showDiceOverlay(String(steps), true, true);
@@ -1129,6 +1196,7 @@ async function resolveSpaceEffect(player, space, board) {
       break;
     }
     case 'red': {
+      player.redHits = (player.redHits || 0) + 1;
       if (player.shield) {
         player.shield = false;
         playSfx('star', true);
@@ -1374,9 +1442,9 @@ function openMinigameIntroForPlayer(player, mg, showPassLabel = false) {
   el.mgResults.classList.add('hidden');
   el.mgIntro.classList.remove('hidden');
 
-  el.mgIntroIcon.textContent = mg.icon;
-  el.mgIntroTitle.textContent = mg.title;
-  el.mgIntroDesc.textContent = mg.desc;
+  el.mgIntroIcon.textContent = '🎰';
+  el.mgIntroTitle.textContent = 'ROULETTE MINIGIOCO...';
+  el.mgIntroDesc.textContent = 'Estrazione del prossimo scontro 3D!';
 
   if (showPassLabel && state.players.filter((p) => !p.isBot).length > 1) {
     el.mgIntroTurn.textContent = `📱 Passa il telefono a ${player.avatar} ${player.name}!`;
@@ -1385,16 +1453,36 @@ function openMinigameIntroForPlayer(player, mg, showPassLabel = false) {
     el.mgIntroTurn.classList.add('hidden');
   }
 
-  if (mode === 'online' && isSpectator) {
-    el.btnMgReady.disabled = true;
-    el.btnMgReady.textContent = '👀 Modalità Spettatore — Attendi il via...';
-  } else if (mode === 'online' && !isHost) {
-    el.btnMgReady.disabled = true;
-    el.btnMgReady.textContent = '⏳ In attesa del Boss Stanza...';
-  } else {
-    el.btnMgReady.disabled = false;
-    el.btnMgReady.textContent = 'DAJE, PRONTO! 🔥';
-  }
+  // Mario Party-style rapid Minigame Roulette spin before revealing the chosen game!
+  el.btnMgReady.disabled = true;
+  el.btnMgReady.textContent = '🎰 ESTRAZIONE...';
+  let spinStep = 0;
+  const spinTotal = 10;
+  const spinTimer = setInterval(() => {
+    spinStep++;
+    if (spinStep < spinTotal) {
+      const rnd = MINIGAMES[Math.floor(Math.random() * MINIGAMES.length)];
+      el.mgIntroIcon.textContent = rnd.icon;
+      el.mgIntroTitle.textContent = rnd.title;
+      sfx.diceTick();
+    } else {
+      clearInterval(spinTimer);
+      el.mgIntroIcon.textContent = mg.icon;
+      el.mgIntroTitle.textContent = mg.title;
+      el.mgIntroDesc.textContent = mg.desc;
+      sfx.horn();
+      if (mode === 'online' && isSpectator) {
+        el.btnMgReady.disabled = true;
+        el.btnMgReady.textContent = '👀 Modalità Spettatore — Attendi il via...';
+      } else if (mode === 'online' && !isHost) {
+        el.btnMgReady.disabled = true;
+        el.btnMgReady.textContent = '⏳ In attesa del Boss Stanza...';
+      } else {
+        el.btnMgReady.disabled = false;
+        el.btnMgReady.textContent = 'DAJE, PRONTO! 🔥';
+      }
+    }
+  }, 85);
 
   el.btnMgReady.onclick = () => {
     sfx.click();
@@ -1572,10 +1660,20 @@ function finishGameWithBonusStars() {
   const champ = [...state.players].sort((a, b) => b.minigamesWon - a.minigamesWon)[0];
   champ.stars += 1;
 
+  const walker = [...state.players].sort((a, b) => (b.totalSteps || 0) - (a.totalSteps || 0))[0];
+  walker.stars += 1;
+
   const bonuses = [
-    `🍾 <strong>Stella Prosecco d'Oro (+1 ⭐):</strong> ${richest.avatar} ${richest.name} (${richest.totalCoinsEarned} monete accumulate!)`,
-    `🧨 <strong>Stella Fenomeno dei Minigiochi (+1 ⭐):</strong> ${champ.avatar} ${champ.name} (${champ.minigamesWon} vittorie!)`
+    `🍾 <strong>Stella Prosecco d'Oro (+1 ⭐):</strong> ${richest.avatar} ${richest.name} (${richest.totalCoinsEarned} monete!)`,
+    `🧨 <strong>Stella Fenomeno Minigiochi (+1 ⭐):</strong> ${champ.avatar} ${champ.name} (${champ.minigamesWon} vittorie!)`,
+    `🏃 <strong>Stella Maratoneta (+1 ⭐):</strong> ${walker.avatar} ${walker.name} (${walker.totalSteps || 0} passi!)`
   ];
+
+  const unlucky = [...state.players].sort((a, b) => (b.redHits || 0) - (a.redHits || 0))[0];
+  if (unlucky && (unlucky.redHits || 0) > 0) {
+    unlucky.stars += 1;
+    bonuses.push(`💥 <strong>Stella Caselle Rosse (+1 ⭐):</strong> ${unlucky.avatar} ${unlucky.name} (${unlucky.redHits} caselle rosse!)`);
+  }
 
   const ranking = [...state.players].sort((a, b) => b.stars - a.stars || b.coins - a.coins);
 
@@ -1623,6 +1721,8 @@ function returnToLobby() {
     p.shield = false;
     p.totalCoinsEarned = 10;
     p.minigamesWon = 0;
+    p.totalSteps = 0;
+    p.redHits = 0;
   });
 
   // Automatically promote waiting spectators into players (up to MAX_PLAYERS)!
