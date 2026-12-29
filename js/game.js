@@ -1,0 +1,1705 @@
+import { sfx } from './audio.js';
+import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js';
+import { BoardRenderer } from './boardRenderer.js';
+import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js';
+import { NetworkManager } from './network.js';
+
+// ============================================================
+// DOM REFERENCES
+// ============================================================
+const $ = (sel) => document.querySelector(sel);
+
+const screens = {
+  home: $('#screen-home'),
+  arcade: $('#screen-arcade'),
+  lobby: $('#screen-lobby'),
+  board: $('#screen-board'),
+  minigame: $('#screen-minigame'),
+  podium: $('#screen-podium')
+};
+
+const el = {
+  btnSound: $('#btn-sound'),
+  inputName: $('#input-name'),
+  avatarGrid: $('#avatar-grid'),
+  btnCreateOnline: $('#btn-create-online'),
+  inputRoomCode: $('#input-room-code'),
+  btnJoinOnline: $('#btn-join-online'),
+  btnPlayLocal: $('#btn-play-local'),
+  btnOpenArcade: $('#btn-open-arcade'),
+  homeStatus: $('#home-status'),
+
+  btnLeaveArcade: $('#btn-leave-arcade'),
+  arcadeGrid: $('#arcade-grid'),
+
+  btnLeaveLobby: $('#btn-leave-lobby'),
+  lobbyTitle: $('#lobby-title'),
+  lobbyHype: $('#lobby-hype'),
+  roomCodeBox: $('#room-code-box'),
+  displayRoomCode: $('#display-room-code'),
+  btnShareNative: $('#btn-share-native'),
+  btnCopyLink: $('#btn-copy-link'),
+  btnShowQr: $('#btn-show-qr'),
+  lobbyReactions: $('#lobby-reactions'),
+  boardReactions: $('#board-reactions'),
+  qrContainer: $('#qr-container'),
+  qrImage: $('#qr-image'),
+  netStatus: $('#net-status'),
+  lobbyCount: $('#lobby-count'),
+  localAddControls: $('#local-add-controls'),
+  onlineBotControls: $('#online-bot-controls'),
+  btnAddHuman: $('#btn-add-human'),
+  btnAddBot: $('#btn-add-bot'),
+  btnOnlineAddBot: $('#btn-online-add-bot'),
+  lobbyPlayers: $('#lobby-players'),
+  lobbySettings: $('#lobby-settings'),
+  boardSelector: $('#board-selector'),
+  turnsSelector: $('#turns-selector'),
+  btnStartGame: $('#btn-start-game'),
+  lobbyHint: $('#lobby-hint'),
+
+  hudTurnBadge: $('#hud-turn-badge'),
+  hudPhaseLabel: $('#hud-phase-label'),
+  btnLegend: $('#btn-legend'),
+  hudPlayers: $('#hud-players'),
+  boardCanvas: $('#board-canvas'),
+  boardToast: $('#board-toast'),
+  diceOverlay: $('#dice-overlay'),
+  diceOverlayNum: $('#dice-overlay-num'),
+  turnAvatar: $('#turn-avatar'),
+  turnPlayerName: $('#turn-player-name'),
+  turnInstruction: $('#turn-instruction'),
+  btnUseItem: $('#btn-use-item'),
+  btnHostSkip: $('#btn-host-skip'),
+  btnRollDice: $('#btn-roll-dice'),
+  diceFace: $('#dice-face'),
+
+  mgTagLabel: $('#mg-tag-label'),
+  mgTitle: $('#mg-title'),
+  mgTimer: $('#mg-timer'),
+  mgScore: $('#mg-score'),
+  mgIntro: $('#mg-intro'),
+  mgIntroIcon: $('#mg-intro-icon'),
+  mgIntroTitle: $('#mg-intro-title'),
+  mgIntroDesc: $('#mg-intro-desc'),
+  mgIntroTurn: $('#mg-intro-turn'),
+  btnMgReady: $('#btn-mg-ready'),
+  mgArena: $('#mg-arena'),
+  mgResults: $('#mg-results'),
+  mgResultsTitle: $('#mg-results-title'),
+  mgRankingList: $('#mg-ranking-list'),
+  btnMgContinue: $('#btn-mg-continue'),
+
+  confettiCanvas: $('#confetti-canvas'),
+  bonusStarsBox: $('#bonus-stars-box'),
+  finalPodium: $('#final-podium'),
+  btnPlayAgain: $('#btn-play-again'),
+
+  modal: $('#game-modal'),
+  modalIcon: $('#modal-icon'),
+  modalTitle: $('#modal-title'),
+  modalBody: $('#modal-body'),
+  modalActions: $('#modal-actions')
+};
+
+// ============================================================
+// APP STATE
+// ============================================================
+let selectedAvatarIdx = Number(localStorage.getItem('sf_avatar') || 0) % AVATARS.length;
+let mode = 'local'; // 'local' | 'online' | 'arcade'
+let isHost = true;
+let myPlayerId = 'p-host';
+let boardRenderer = null;
+let toastTimer = null;
+let activeMgHandle = null;
+let pendingModalResolver = null;
+let confettiStop = null;
+
+let state = createInitialState();
+
+let mgSession = {
+  mg: null,
+  scores: {},
+  localQueue: [],
+  localCurrentPlayer: null,
+  timeoutId: null
+};
+
+function createInitialState() {
+  return {
+    phase: 'lobby',
+    boardId: 'island',
+    maxTurns: 5,
+    round: 1,
+    currentPlayerIndex: 0,
+    starSpace: 9,
+    lastMinigameId: null,
+    turnBusy: false,
+    activeDiceBonus: null,
+    players: []
+  };
+}
+
+function makePlayer({ id, name, avatar, color, isBot = false, peerId = null }) {
+  return {
+    id,
+    name,
+    avatar,
+    color,
+    isBot,
+    peerId,
+    space: 0,
+    coins: 10,
+    stars: 0,
+    item: null,
+    shield: false,
+    totalCoinsEarned: 10,
+    minigamesWon: 0
+  };
+}
+
+// ============================================================
+// NETWORKING (PeerJS)
+// ============================================================
+const net = new NetworkManager({
+  onStatus: (msg) => {
+    el.netStatus.textContent = msg;
+  },
+  onPeerJoin: () => {
+    el.netStatus.textContent = `🟢 ${net.clients.size + 1} dispositivi connessi`;
+  },
+  onPeerLeave: (peerId) => {
+    if (mode !== 'online') return;
+    if (!isHost && peerId === 'host') {
+      showHomeStatus('Connessione persa con l\'Host.');
+      backToHome();
+      return;
+    }
+    if (isHost) {
+      const p = state.players.find((pl) => pl.peerId === peerId);
+      if (p) {
+        if (state.phase === 'lobby') {
+          state.players = state.players.filter((pl) => pl.peerId !== peerId);
+        } else {
+          p.isBot = true;
+          p.name = p.name + ' (Bot)';
+          showToast(`${p.avatar} ${p.name} ha preso il controllo!`);
+        }
+        syncAll();
+      }
+    }
+  },
+  onMessage: (senderId, msg) => {
+    if (!msg || !msg.type) return;
+    if (isHost) handleHostReceive(senderId, msg);
+    else handleClientReceive(msg);
+  }
+});
+
+function syncAll() {
+  renderCurrentScreen();
+  if (mode === 'online' && isHost) {
+    net.broadcast({ type: 'STATE_SYNC', state });
+  }
+}
+
+function broadcastEvent(type, payload = {}) {
+  if (mode === 'online' && isHost) {
+    net.broadcast({ type, ...payload });
+  }
+}
+
+function handleHostReceive(peerId, msg) {
+  switch (msg.type) {
+    case 'HELLO': {
+      if (state.phase !== 'lobby' || state.players.length >= MAX_PLAYERS) {
+        net.sendToPeer(peerId, { type: 'REJECT', reason: 'Stanza piena o partita già iniziata.' });
+        return;
+      }
+      const id = 'p-' + peerId.slice(-6);
+      if (!state.players.find((p) => p.peerId === peerId)) {
+        state.players.push(
+          makePlayer({
+            id,
+            name: (msg.name || 'Giocatore').slice(0, 12),
+            avatar: msg.avatar || '🐸',
+            color: msg.color || '#4cd4ff',
+            isBot: false,
+            peerId
+          })
+        );
+      }
+      net.sendToPeer(peerId, { type: 'WELCOME', playerId: id, state });
+      syncAll();
+      break;
+    }
+    case 'ACTION_ROLL': {
+      const active = state.players[state.currentPlayerIndex];
+      if (active && active.peerId === peerId && !state.turnBusy) {
+        executeRollTurn();
+      }
+      break;
+    }
+    case 'ACTION_USE_ITEM': {
+      const active = state.players[state.currentPlayerIndex];
+      if (active && active.peerId === peerId && !state.turnBusy) {
+        executeUseItem(active);
+      }
+      break;
+    }
+    case 'MODAL_CHOICE': {
+      if (pendingModalResolver) {
+        const resolve = pendingModalResolver;
+        pendingModalResolver = null;
+        closeModal();
+        resolve(msg.choice);
+      }
+      break;
+    }
+    case 'REACTION': {
+      spawnFloatingReaction(msg.emoji, msg.senderName);
+      broadcastEvent('REACTION', { emoji: msg.emoji, senderName: msg.senderName });
+      break;
+    }
+    case 'MG_INPUT': {
+      if (state.phase === 'minigame' && activeMgHandle && msg.playerId) {
+        activeMgHandle.receiveInput(msg.playerId, msg.input || {});
+      }
+      break;
+    }
+    case 'MG_SCORE': {
+      if (state.phase === 'minigame' && msg.playerId) {
+        mgSession.scores[msg.playerId] = Number(msg.score) || 0;
+        checkOnlineMinigameComplete();
+      }
+      break;
+    }
+  }
+}
+
+function handleClientReceive(msg) {
+  switch (msg.type) {
+    case 'REJECT':
+      showHomeStatus(msg.reason || 'Impossibile entrare nella stanza.');
+      backToHome();
+      break;
+    case 'WELCOME':
+      myPlayerId = msg.playerId;
+      state = msg.state;
+      showScreen('lobby');
+      renderLobby();
+      break;
+    case 'STATE_SYNC':
+      state = msg.state;
+      if (state.phase === 'board' && !screens.board.classList.contains('active')) {
+        enterBoardScreen();
+      }
+      renderCurrentScreen();
+      break;
+    case 'TOAST':
+      showToast(msg.text);
+      break;
+    case 'BOARD_FX':
+      if (boardRenderer) boardRenderer.spawnEffect(msg.spaceIndex, msg.text, msg.color);
+      break;
+    case 'DICE_OVERLAY':
+      showDiceOverlay(msg.text, msg.show);
+      break;
+    case 'SFX':
+      if (typeof sfx[msg.name] === 'function') sfx[msg.name]();
+      break;
+    case 'PROMPT_MODAL':
+      if (msg.targetPlayerId === myPlayerId) {
+        openModal({
+          icon: msg.icon,
+          title: msg.title,
+          body: msg.body,
+          buttons: msg.buttons.map((b) => ({
+            label: b.label,
+            variant: b.variant,
+            onClick: () => {
+              closeModal();
+              net.sendToHost({ type: 'MODAL_CHOICE', choice: b.value });
+            }
+          }))
+        });
+      }
+      break;
+    case 'REACTION':
+      spawnFloatingReaction(msg.emoji, msg.senderName);
+      break;
+    case 'START_MG':
+      startClientOnlineMinigame(msg.mgId);
+      break;
+    case 'MG_GO':
+      if (!screens.minigame.classList.contains('active') && msg.mgId) {
+        startClientOnlineMinigame(msg.mgId);
+      }
+      if (!el.mgIntro.classList.contains('hidden') && typeof el.btnMgReady.onclick === 'function') {
+        el.btnMgReady.onclick();
+      }
+      break;
+    case 'MG_SNAP':
+      if (activeMgHandle) activeMgHandle.receiveSnapshot(msg.snap);
+      break;
+    case 'MG_RESULTS':
+      if (activeMgHandle) {
+        activeMgHandle.cleanup();
+        activeMgHandle = null;
+      }
+      showMinigameResultsUI(msg.ranking, false);
+      break;
+    case 'SHOW_PODIUM':
+      showPodiumScreen(msg.bonuses, msg.ranking);
+      break;
+  }
+}
+
+// ============================================================
+// NAVIGATION & UI HELPERS
+// ============================================================
+function showScreen(name) {
+  Object.entries(screens).forEach(([k, node]) => {
+    node.classList.toggle('active', k === name);
+  });
+  if (name === 'board' && boardRenderer) {
+    boardRenderer.resize();
+    boardRenderer.start();
+  } else if (boardRenderer) {
+    boardRenderer.stop();
+  }
+}
+
+function renderCurrentScreen() {
+  if (state.phase === 'lobby') renderLobby();
+  else if (state.phase === 'board') renderBoardUI();
+}
+
+function showHomeStatus(msg) {
+  el.homeStatus.textContent = msg;
+}
+
+function showToast(text, broadcast = false) {
+  el.boardToast.textContent = text;
+  el.boardToast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.boardToast.classList.add('hidden');
+  }, 2600);
+  if (broadcast) broadcastEvent('TOAST', { text });
+}
+
+function triggerBoardFX(spaceIndex, text, color = '#ffce32') {
+  if (boardRenderer) boardRenderer.spawnEffect(spaceIndex, text, color);
+  broadcastEvent('BOARD_FX', { spaceIndex, text, color });
+}
+
+function showDiceOverlay(text, show, broadcast = false) {
+  el.diceOverlay.classList.toggle('hidden', !show);
+  if (show) el.diceOverlayNum.textContent = text;
+  if (broadcast) broadcastEvent('DICE_OVERLAY', { text, show });
+}
+
+function playSfx(name, broadcast = false) {
+  if (typeof sfx[name] === 'function') sfx[name]();
+  if (broadcast) broadcastEvent('SFX', { name });
+}
+
+function spawnFloatingReaction(emoji, senderName = '') {
+  const node = document.createElement('div');
+  node.className = 'floating-rx';
+  node.innerHTML = `<span>${emoji}</span>${senderName ? `<small>${senderName}</small>` : ''}`;
+  const x = 18 + Math.random() * 64;
+  node.style.left = `${x}%`;
+  node.style.bottom = '96px';
+  document.body.appendChild(node);
+  sfx.click();
+  requestAnimationFrame(() => {
+    node.style.transform = `translateY(-220px) rotate(${(Math.random() - 0.5) * 28}deg) scale(1.2)`;
+    node.style.opacity = '0';
+  });
+  setTimeout(() => node.remove(), 1300);
+}
+
+function sendReaction(emoji) {
+  const me = state.players.find((p) => p.id === myPlayerId);
+  const senderName = me ? me.name : getProfile().name;
+  spawnFloatingReaction(emoji, senderName);
+  if (mode === 'online') {
+    if (isHost) broadcastEvent('REACTION', { emoji, senderName });
+    else net.sendToHost({ type: 'REACTION', emoji, senderName });
+  }
+}
+
+function openModal({ icon, title, body, htmlBody = false, buttons }) {
+  el.modalIcon.textContent = icon || '⭐';
+  el.modalTitle.textContent = title;
+  if (htmlBody) el.modalBody.innerHTML = body;
+  else el.modalBody.textContent = body;
+
+  el.modalActions.innerHTML = '';
+  buttons.forEach((b) => {
+    const btn = document.createElement('button');
+    btn.className = `btn btn-lg ${b.variant || 'btn-primary'}`;
+    btn.textContent = b.label;
+    btn.addEventListener('click', () => {
+      sfx.click();
+      b.onClick();
+    });
+    el.modalActions.appendChild(btn);
+  });
+  el.modal.classList.remove('hidden');
+}
+
+function closeModal() {
+  el.modal.classList.add('hidden');
+}
+
+function askPlayerChoice(player, { icon, title, body, buttons }) {
+  return new Promise((resolve) => {
+    if (mode === 'local' || player.id === myPlayerId) {
+      openModal({
+        icon,
+        title,
+        body,
+        buttons: buttons.map((b) => ({
+          label: b.label,
+          variant: b.variant,
+          onClick: () => {
+            closeModal();
+            resolve(b.value);
+          }
+        }))
+      });
+    } else if (mode === 'online' && isHost && player.peerId) {
+      pendingModalResolver = resolve;
+      net.sendToPeer(player.peerId, {
+        type: 'PROMPT_MODAL',
+        targetPlayerId: player.id,
+        icon,
+        title,
+        body,
+        buttons
+      });
+    } else {
+      resolve(buttons[0].value);
+    }
+  });
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// ============================================================
+// HOME, ARCADE & LOBBY
+// ============================================================
+function initHome() {
+  el.inputName.value = localStorage.getItem('sf_name') || '';
+
+  el.avatarGrid.innerHTML = '';
+  AVATARS.forEach((av, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'avatar-btn' + (i === selectedAvatarIdx ? ' selected' : '');
+    btn.textContent = av.emoji;
+    btn.title = av.name;
+    btn.addEventListener('click', () => {
+      sfx.click();
+      selectedAvatarIdx = i;
+      localStorage.setItem('sf_avatar', String(i));
+      el.avatarGrid.querySelectorAll('.avatar-btn').forEach((b, idx) => {
+        b.classList.toggle('selected', idx === i);
+      });
+    });
+    el.avatarGrid.appendChild(btn);
+  });
+
+  const params = new URLSearchParams(window.location.search);
+  const urlRoom = params.get('room');
+  if (urlRoom) {
+    el.inputRoomCode.value = urlRoom.toUpperCase().slice(0, 6);
+    showHomeStatus(`Stanza ${urlRoom.toUpperCase()} pronta! Inserisci il tuo nome e premi "Entra".`);
+  }
+}
+
+function getProfile() {
+  const name = (el.inputName.value.trim() || 'Giocatore').slice(0, 12);
+  localStorage.setItem('sf_name', name);
+  const av = AVATARS[selectedAvatarIdx] || AVATARS[0];
+  return { name, avatar: av.emoji, color: av.color };
+}
+
+function getUnusedAvatar() {
+  const used = new Set(state.players.map((p) => p.avatar));
+  return AVATARS.find((a) => !used.has(a.emoji)) || AVATARS[state.players.length % AVATARS.length];
+}
+
+function renderArcade() {
+  el.arcadeGrid.innerHTML = '';
+  MINIGAMES.forEach((mg) => {
+    const best = Number(localStorage.getItem(`sf_best_${mg.id}`) || 0);
+    const card = document.createElement('button');
+    card.className = 'arcade-card';
+    card.innerHTML = `
+      <span class="arcade-card-icon">${mg.icon}</span>
+      <span class="arcade-card-title">${mg.title}</span>
+      <span class="arcade-card-best">🏆 Record: ${best} pt</span>
+    `;
+    card.addEventListener('click', () => {
+      sfx.click();
+      startArcadeMinigame(mg);
+    });
+    el.arcadeGrid.appendChild(card);
+  });
+}
+
+function startArcadeMinigame(mg) {
+  mode = 'arcade';
+  const profile = getProfile();
+  el.mgTagLabel.textContent = '🕹️ SALA MINIGIOCHI';
+  showScreen('minigame');
+  el.mgTitle.textContent = mg.title;
+  el.mgTimer.textContent = String(mg.duration);
+  el.mgScore.textContent = '0';
+  el.mgArena.innerHTML = '';
+  el.mgResults.classList.add('hidden');
+  el.mgIntro.classList.remove('hidden');
+
+  el.mgIntroIcon.textContent = mg.icon;
+  el.mgIntroTitle.textContent = mg.title;
+  el.mgIntroDesc.textContent = mg.desc;
+  el.mgIntroTurn.classList.add('hidden');
+
+  el.btnMgReady.onclick = () => {
+    sfx.click();
+    el.mgIntro.classList.add('hidden');
+    if (activeMgHandle) activeMgHandle.cleanup();
+
+    const soloPlayer = { id: 'arcade-me', name: profile.name, color: profile.color, isBot: false };
+    activeMgHandle = runPvPMinigame(mg.id, el.mgArena, {
+      players: [soloPlayer],
+      myPlayerId: soloPlayer.id,
+      isAuthority: true,
+      onTimer: (t) => (el.mgTimer.textContent = String(t)),
+      onScore: (s) => (el.mgScore.textContent = String(s)),
+      onFinish: (finalScore) => {
+        activeMgHandle = null;
+        const key = `sf_best_${mg.id}`;
+        const prevBest = Number(localStorage.getItem(key) || 0);
+        const isNewRecord = finalScore > prevBest;
+        if (isNewRecord) localStorage.setItem(key, String(finalScore));
+        sfx.fanfare();
+
+        el.mgResultsTitle.textContent = isNewRecord ? '🎉 NUOVO RECORD!' : '🏁 Fine Scontro 3D';
+        el.mgRankingList.innerHTML = `
+          <div class="rank-row">
+            <span class="rank-pos">${profile.avatar}</span>
+            <span class="rank-name">${profile.name}</span>
+            <span class="rank-reward">${finalScore} pt</span>
+          </div>
+          <div class="rank-row">
+            <span class="rank-pos">🏆</span>
+            <span class="rank-name">Record personale</span>
+            <span class="rank-reward">${Math.max(prevBest, finalScore)} pt</span>
+          </div>
+        `;
+        el.mgResults.classList.remove('hidden');
+        el.btnMgContinue.classList.remove('hidden');
+        el.btnMgContinue.textContent = 'Torna alla Sala Giochi 3D';
+        el.btnMgContinue.onclick = () => {
+          sfx.click();
+          renderArcade();
+          showScreen('arcade');
+        };
+      }
+    });
+  };
+}
+
+function renderLobby() {
+  el.lobbyCount.textContent = String(state.players.length);
+  el.lobbyPlayers.innerHTML = '';
+
+  const HYPE_LINES = [
+    '🚨 AVVISO: chi arriva ultimo paga lo spumante a tutti! 🍾',
+    '🧨 Zero pietà, solo stelle rubate e amicizie finite!',
+    '🥂 Scalda il pollice: a fine giro scattano i minigiochi!',
+    '🔥 Chi vince diventa ufficialmente RE DEL CAPODANNO!'
+  ];
+  if (el.lobbyHype) {
+    el.lobbyHype.textContent = HYPE_LINES[state.players.length % HYPE_LINES.length];
+  }
+
+  state.players.forEach((p, idx) => {
+    const row = document.createElement('div');
+    row.className = 'player-row';
+    row.style.borderLeftColor = p.color;
+    const tag = p.isBot ? '🤖 Bot Ubriaco' : idx === 0 && mode === 'online' ? '👑 Boss Stanza' : '🥳 Festaiolo';
+    row.innerHTML = `
+      <span class="p-avatar">${p.avatar}</span>
+      <span class="p-name">${p.name}</span>
+      <span class="p-tag">${tag}</span>
+    `;
+    if (isHost && idx > 0) {
+      const rm = document.createElement('button');
+      rm.className = 'p-remove';
+      rm.textContent = '✕';
+      rm.title = 'Rimuovi dalla baracca';
+      rm.addEventListener('click', () => {
+        sfx.click();
+        if (mode === 'online' && p.peerId) net.kickPeer(p.peerId);
+        state.players.splice(idx, 1);
+        syncAll();
+      });
+      row.appendChild(rm);
+    }
+    el.lobbyPlayers.appendChild(row);
+  });
+
+  el.roomCodeBox.classList.toggle('hidden', mode !== 'online');
+  el.localAddControls.classList.toggle('hidden', mode !== 'local');
+  el.onlineBotControls.classList.toggle('hidden', !(mode === 'online' && isHost));
+  el.lobbySettings.classList.toggle('hidden', !isHost);
+  el.btnStartGame.classList.toggle('hidden', !isHost);
+
+  if (mode === 'online' && !isHost) {
+    el.lobbyHint.textContent = 'In attesa che l\'Host avvii la partita...';
+  } else if (state.players.length < 2) {
+    el.lobbyHint.textContent = 'Aggiungi almeno 1 amico o 1 Bot per iniziare!';
+  } else {
+    el.lobbyHint.textContent = '';
+  }
+
+  el.btnStartGame.disabled = state.players.length < 2;
+
+  el.boardSelector.querySelectorAll('.seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.board === state.boardId);
+  });
+  el.turnsSelector.querySelectorAll('.seg-btn').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.turns) === state.maxTurns);
+  });
+}
+
+function backToHome() {
+  net.disconnect();
+  if (activeMgHandle) {
+    activeMgHandle.cleanup();
+    activeMgHandle = null;
+  }
+  if (confettiStop) {
+    confettiStop();
+    confettiStop = null;
+  }
+  closeModal();
+  state = createInitialState();
+  showScreen('home');
+}
+
+// ============================================================
+// BOARD GAMEPLAY
+// ============================================================
+function enterBoardScreen() {
+  showScreen('board');
+  if (!boardRenderer) {
+    boardRenderer = new BoardRenderer(el.boardCanvas, {
+      onSpaceClick: (sp, hasStar) => {
+        sfx.click();
+        const st = SPACE_STYLE[sp.type] || SPACE_STYLE.blue;
+        const msg = hasStar
+          ? `⭐ QUI C'È LA STELLA! Passaci sopra con ${STAR_COST} 🪙!`
+          : `${st.icon} ${st.title}`;
+        showToast(msg);
+      }
+    });
+  }
+  boardRenderer.setState(state);
+  boardRenderer.resize();
+  boardRenderer.start();
+  renderBoardUI();
+}
+
+function renderBoardUI() {
+  if (boardRenderer) boardRenderer.setState(state);
+
+  el.hudTurnBadge.textContent = `Turno ${state.round}/${state.maxTurns}`;
+  el.hudPhaseLabel.textContent = `⭐ Stella: ${STAR_COST} 🪙`;
+
+  el.hudPlayers.innerHTML = '';
+  let activeCard = null;
+  state.players.forEach((p, idx) => {
+    const card = document.createElement('div');
+    const isActive = idx === state.currentPlayerIndex;
+    card.className = 'hud-p' + (isActive ? ' active-turn' : '');
+    const shieldIcon = p.shield ? '🛡️' : '';
+    card.innerHTML = `
+      <div class="hud-p-top"><span>${p.avatar}${shieldIcon}</span><span>${p.name}</span></div>
+      <div class="hud-p-stats"><span>⭐${p.stars}</span><span>🪙${p.coins}</span></div>
+    `;
+    el.hudPlayers.appendChild(card);
+    if (isActive) activeCard = card;
+  });
+  if (activeCard) {
+    activeCard.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
+
+  const active = state.players[state.currentPlayerIndex];
+  if (!active) return;
+
+  el.turnAvatar.textContent = active.avatar;
+  el.turnPlayerName.textContent = `Tocca a ${active.name}`;
+
+  const canAct =
+    !state.turnBusy &&
+    !active.isBot &&
+    (mode === 'local' || active.id === myPlayerId);
+
+  if (active.isBot) {
+    el.turnInstruction.textContent = 'Il Bot sta calcolando la malefatta...';
+  } else if (canAct) {
+    el.turnInstruction.textContent = state.activeDiceBonus
+      ? '🔥 Oggetto carico! Spara il dado!'
+      : '🍾 Tocca a te! Spara il dado o usa un oggetto!';
+  } else {
+    el.turnInstruction.textContent = `⏳ Aspetta che ${active.name} combini guai...`;
+  }
+
+  el.btnRollDice.disabled = !canAct;
+  // Let Host force-roll if a remote human is AFK!
+  const showHostSkip =
+    mode === 'online' && isHost && !state.turnBusy && !active.isBot && active.id !== myPlayerId;
+  el.btnHostSkip.classList.toggle('hidden', !showHostSkip);
+
+  if (canAct && active.item && !state.activeDiceBonus) {
+    const it = ITEMS.find((x) => x.id === active.item);
+    el.btnUseItem.textContent = `${it ? it.icon : '🎒'} ${it ? it.name : 'Oggetto'}`;
+    el.btnUseItem.classList.remove('hidden');
+  } else {
+    el.btnUseItem.classList.add('hidden');
+  }
+}
+
+async function startTurn() {
+  if (!isHost) return;
+  state.turnBusy = false;
+  state.activeDiceBonus = null;
+  syncAll();
+
+  const active = state.players[state.currentPlayerIndex];
+  if (!active) return;
+
+  if (active.isBot) {
+    await sleep(700);
+    if (state.phase !== 'board') return;
+    if (active.item) {
+      executeUseItem(active);
+      await sleep(600);
+    }
+    executeRollTurn();
+  }
+}
+
+function executeUseItem(player) {
+  if (!isHost || !player.item) return;
+  const board = getBoard(state.boardId);
+  const itemId = player.item;
+  player.item = null;
+
+  if (itemId === 'magnet') {
+    const rivals = state.players.filter((p) => p.id !== player.id && p.coins > 0);
+    rivals.sort((a, b) => b.coins - a.coins);
+    if (rivals.length > 0) {
+      const target = rivals[0];
+      if (target.shield) {
+        target.shield = false;
+        playSfx('bad', true);
+        triggerBoardFX(target.space, '🛡️ BLOCCATO!', '#4cd4ff');
+        showToast(`🛡️ Lo Scudo di ${target.name} blocca la Calamita!`, true);
+      } else {
+        const stolen = Math.min(5, target.coins);
+        target.coins -= stolen;
+        player.coins += stolen;
+        player.totalCoinsEarned += stolen;
+        playSfx('coin', true);
+        triggerBoardFX(player.space, `+${stolen} 🪙`, '#ffce32');
+        showToast(`🧲 ${player.name} ruba ${stolen} 🪙 a ${target.name}!`, true);
+      }
+    } else {
+      showToast(`🧲 Nessuna moneta da rubare!`, true);
+    }
+  } else if (itemId === 'shield') {
+    player.shield = true;
+    playSfx('star', true);
+    triggerBoardFX(player.space, '🛡️ SCUDO!', '#4cd4ff');
+    showToast(`🛡️ ${player.name} attiva lo Scudo Party!`, true);
+  } else if (itemId === 'warp') {
+    const len = board.spaces.length;
+    player.space = (state.starSpace - 2 + len) % len;
+    playSfx('star', true);
+    triggerBoardFX(player.space, '🔮 WARP!', '#c77dff');
+    showToast(`🔮 ${player.name} si teletrasporta vicino alla Stella!`, true);
+  } else {
+    state.activeDiceBonus = itemId;
+    const it = ITEMS.find((x) => x.id === itemId);
+    playSfx('star', true);
+    triggerBoardFX(player.space, it.icon, '#ffce32');
+    showToast(`${it.icon} ${player.name} attiva ${it.name}!`, true);
+  }
+  syncAll();
+}
+
+async function executeRollTurn() {
+  if (!isHost || state.turnBusy) return;
+  state.turnBusy = true;
+  syncAll();
+
+  const board = getBoard(state.boardId);
+  const player = state.players[state.currentPlayerIndex];
+  el.diceFace.classList.add('rolling');
+  sfx.vibrate(20);
+
+  const faces = ['1', '2', '3', '4', '5', '6'];
+  for (let i = 0; i < 8; i++) {
+    const f = faces[Math.floor(Math.random() * 6)];
+    el.diceFace.textContent = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'][Number(f) - 1];
+    showDiceOverlay(f, true, true);
+    playSfx('diceTick', true);
+    await sleep(75);
+  }
+  el.diceFace.classList.remove('rolling');
+
+  let steps = 1 + Math.floor(Math.random() * 6);
+  let rollText = `${player.avatar} ${player.name} ha tirato ${steps}!`;
+
+  if (state.activeDiceBonus === 'double_dice') {
+    const d2 = 1 + Math.floor(Math.random() * 6);
+    steps += d2;
+    rollText = `🎲🎲 ${player.name} tira DOPPIO: ${steps} passi!`;
+  } else if (state.activeDiceBonus === 'turbo') {
+    steps += 3;
+    rollText = `🍄 ${player.name} vola con Turbo: ${steps} passi!`;
+  }
+  state.activeDiceBonus = null;
+
+  el.diceFace.textContent = String(steps);
+  showDiceOverlay(String(steps), true, true);
+  showToast(rollText, true);
+  await sleep(600);
+  showDiceOverlay('', false, true);
+
+  // Move step-by-step
+  for (let s = 0; s < steps; s++) {
+    player.space = (player.space + 1) % board.spaces.length;
+    playSfx('step', true);
+    syncAll();
+    await sleep(260);
+
+    if (player.space === state.starSpace) {
+      await handleStarEncounter(player, board);
+    }
+  }
+
+  await resolveSpaceEffect(player, board.spaces[player.space], board);
+
+  await sleep(650);
+  await advanceToNextPlayerOrMinigame();
+}
+
+async function handleStarEncounter(player, board) {
+  if (player.coins < STAR_COST) {
+    showToast(`⭐ ${player.name} passa dalla Stella ma servono ${STAR_COST} 🪙!`, true);
+    await sleep(800);
+    return;
+  }
+
+  let buy = true;
+  if (!player.isBot) {
+    const choice = await askPlayerChoice(player, {
+      icon: '⭐',
+      title: 'Hai trovato la Stella!',
+      body: `Vuoi comprare 1 Stella per ${STAR_COST} monete? (Hai ${player.coins} 🪙)`,
+      buttons: [
+        { label: `⭐ Compra Stella (-${STAR_COST} 🪙)`, value: 'buy', variant: 'btn-primary' },
+        { label: 'No, risparmio', value: 'skip', variant: 'btn-outline' }
+      ]
+    });
+    buy = choice === 'buy';
+  }
+
+  if (buy) {
+    player.coins -= STAR_COST;
+    player.stars += 1;
+    triggerBoardFX(player.space, '⭐ +1 STELLA!', '#ffce32');
+    const choices = board.starCandidates.filter((idx) => idx !== state.starSpace);
+    state.starSpace = choices[Math.floor(Math.random() * choices.length)];
+    playSfx('star', true);
+    sfx.vibrate([40, 30, 80]);
+    showToast(`🌟 ${player.name} conquista una STELLA!`, true);
+    syncAll();
+    await sleep(1000);
+  }
+}
+
+async function resolveSpaceEffect(player, space, board) {
+  switch (space.type) {
+    case 'blue':
+    case 'start': {
+      const gain = space.type === 'start' ? 5 : 3;
+      player.coins += gain;
+      player.totalCoinsEarned += gain;
+      playSfx('coin', true);
+      triggerBoardFX(player.space, `+${gain} 🪙`, '#4cd4ff');
+      showToast(`🪙 ${player.name} guadagna +${gain} monete!`, true);
+      syncAll();
+      break;
+    }
+    case 'red': {
+      if (player.shield) {
+        player.shield = false;
+        playSfx('star', true);
+        triggerBoardFX(player.space, '🛡️ SALVO!', '#4cd4ff');
+        showToast(`🛡️ Lo Scudo protegge ${player.name} dalla Casella Rossa!`, true);
+      } else {
+        const lost = Math.min(3, player.coins);
+        player.coins -= lost;
+        playSfx('bad', true);
+        triggerBoardFX(player.space, `-${lost} 🪙`, '#ff5468');
+        showToast(`💥 Casella Rossa! ${player.name} perde ${lost} monete!`, true);
+      }
+      syncAll();
+      break;
+    }
+    case 'duel': {
+      const rivals = state.players.filter((p) => p.id !== player.id && p.coins > 0);
+      if (rivals.length > 0) {
+        rivals.sort((a, b) => b.coins - a.coins);
+        const target = rivals[0];
+        if (target.shield) {
+          target.shield = false;
+          playSfx('bad', true);
+          triggerBoardFX(target.space, '🛡️ BLOCCATO!', '#4cd4ff');
+          showToast(`🛡️ ${target.name} para la sfida con lo Scudo!`, true);
+        } else {
+          const stolen = Math.min(4, target.coins);
+          target.coins -= stolen;
+          player.coins += stolen;
+          player.totalCoinsEarned += stolen;
+          playSfx('coin', true);
+          triggerBoardFX(player.space, `+${stolen} 🪙`, '#ff8a2b');
+          showToast(`⚔️ Sfida! ${player.name} soffia ${stolen} 🪙 a ${target.name}!`, true);
+        }
+      } else {
+        player.coins += 3;
+        player.totalCoinsEarned += 3;
+        playSfx('coin', true);
+        triggerBoardFX(player.space, '+3 🪙', '#ffce32');
+        showToast(`⚔️ Nessun rivale con monete: +3 🪙 bonus!`, true);
+      }
+      syncAll();
+      break;
+    }
+    case 'event': {
+      const roll = Math.floor(Math.random() * 4);
+      if (roll === 0) {
+        player.coins += 6;
+        player.totalCoinsEarned += 6;
+        playSfx('star', true);
+        triggerBoardFX(player.space, '+6 🪙!', '#38e58d');
+        showToast(`🎁 Forziere segreto! ${player.name} trova +6 🪙!`, true);
+      } else if (roll === 1) {
+        state.players.forEach((p) => {
+          p.coins += 3;
+          p.totalCoinsEarned += 3;
+        });
+        playSfx('coin', true);
+        triggerBoardFX(player.space, '🎉 +3 TUTTI!', '#ffce32');
+        showToast(`🎉 Festa per tutti! Ogni giocatore riceve +3 🪙!`, true);
+      } else if (roll === 2) {
+        const sorted = [...state.players].sort((a, b) => a.stars - b.stars || a.coins - b.coins);
+        const last = sorted[0];
+        last.coins += 6;
+        last.totalCoinsEarned += 6;
+        playSfx('coin', true);
+        triggerBoardFX(last.space, '+6 🪙 💖', '#ff5d8f');
+        showToast(`💖 Regalo della fortuna! ${last.name} riceve +6 🪙!`, true);
+      } else {
+        player.space = (player.space + 3) % board.spaces.length;
+        playSfx('step', true);
+        triggerBoardFX(player.space, '🌪️ +3!', '#4cd4ff');
+        showToast(`🌪️ Vento Turbo! ${player.name} avanza di +3 caselle!`, true);
+      }
+      syncAll();
+      break;
+    }
+    case 'shop': {
+      if (player.item) {
+        showToast(`🎒 ${player.name} ha già uno zaino pieno!`, true);
+        return;
+      }
+      const affordable = ITEMS.filter((it) => player.coins >= it.cost);
+      if (affordable.length === 0) {
+        showToast(`🎒 Negozio: servono almeno 6 🪙 per comprare!`, true);
+        return;
+      }
+
+      if (player.isBot) {
+        const pick = affordable[Math.floor(Math.random() * affordable.length)];
+        player.coins -= pick.cost;
+        player.item = pick.id;
+        playSfx('coin', true);
+        triggerBoardFX(player.space, pick.icon, '#c77dff');
+        showToast(`🎒 ${player.name} compra ${pick.icon} ${pick.name}!`, true);
+        syncAll();
+        return;
+      }
+
+      const buttons = affordable.map((it) => ({
+        label: `${it.icon} ${it.name} (${it.cost} 🪙)`,
+        value: it.id,
+        variant: 'btn-secondary'
+      }));
+      buttons.push({ label: 'Esci dal negozio', value: 'none', variant: 'btn-outline' });
+
+      const choice = await askPlayerChoice(player, {
+        icon: '🎒',
+        title: 'Negozio Party',
+        body: `Hai ${player.coins} 🪙. Scegli un oggetto speciale!`,
+        buttons
+      });
+
+      if (choice && choice !== 'none') {
+        const bought = ITEMS.find((it) => it.id === choice);
+        if (bought && player.coins >= bought.cost) {
+          player.coins -= bought.cost;
+          player.item = bought.id;
+          playSfx('coin', true);
+          triggerBoardFX(player.space, bought.icon, '#c77dff');
+          showToast(`🎒 ${player.name} compra ${bought.icon} ${bought.name}!`, true);
+          syncAll();
+        }
+      }
+      break;
+    }
+  }
+}
+
+async function advanceToNextPlayerOrMinigame() {
+  if (!isHost) return;
+  const nextIdx = state.currentPlayerIndex + 1;
+  if (nextIdx < state.players.length) {
+    state.currentPlayerIndex = nextIdx;
+    await startTurn();
+  } else {
+    state.currentPlayerIndex = 0;
+    startMinigamePhase();
+  }
+}
+
+// ============================================================
+// MINIGAME ORCHESTRATION
+// ============================================================
+function startMinigamePhase() {
+  const mg = pickRandomMinigame(state.lastMinigameId);
+  state.lastMinigameId = mg.id;
+  state.phase = 'minigame';
+  state.turnBusy = false;
+
+  mgSession = {
+    mg,
+    scores: {},
+    localQueue: state.players.filter((p) => !p.isBot),
+    localCurrentPlayer: null,
+    timeoutId: null
+  };
+
+  syncAll();
+
+  if (mode === 'online') {
+    broadcastEvent('START_MG', { mgId: mg.id });
+    openMinigameIntroForPlayer(
+      state.players.find((p) => p.id === myPlayerId) || state.players[0],
+      mg
+    );
+  } else {
+    nextLocalMinigamePlayer();
+  }
+}
+
+function startClientOnlineMinigame(mgId) {
+  const mg = MINIGAMES.find((m) => m.id === mgId) || MINIGAMES[0];
+  mgSession.mg = mg;
+  const me = state.players.find((p) => p.id === myPlayerId) || state.players[0];
+  openMinigameIntroForPlayer(me, mg);
+}
+
+function nextLocalMinigamePlayer() {
+  if (mgSession.localQueue.length === 0) {
+    finalizeMinigameScores();
+    return;
+  }
+  const nextPlayer = mgSession.localQueue.shift();
+  mgSession.localCurrentPlayer = nextPlayer;
+  openMinigameIntroForPlayer(nextPlayer, mgSession.mg, true);
+}
+
+function openMinigameIntroForPlayer(player, mg, showPassLabel = false) {
+  el.mgTagLabel.textContent = '🎮 MINIGIOCO PARTY';
+  showScreen('minigame');
+  el.mgTitle.textContent = mg.title;
+  el.mgTimer.textContent = String(mg.duration);
+  el.mgScore.textContent = '0';
+  el.mgArena.innerHTML = '';
+  el.mgResults.classList.add('hidden');
+  el.mgIntro.classList.remove('hidden');
+
+  el.mgIntroIcon.textContent = mg.icon;
+  el.mgIntroTitle.textContent = mg.title;
+  el.mgIntroDesc.textContent = mg.desc;
+
+  if (showPassLabel && state.players.filter((p) => !p.isBot).length > 1) {
+    el.mgIntroTurn.textContent = `📱 Passa il telefono a ${player.avatar} ${player.name}!`;
+    el.mgIntroTurn.classList.remove('hidden');
+  } else {
+    el.mgIntroTurn.classList.add('hidden');
+  }
+
+  if (mode === 'online' && !isHost) {
+    el.btnMgReady.disabled = true;
+    el.btnMgReady.textContent = '⏳ In attesa del Boss Stanza...';
+  } else {
+    el.btnMgReady.disabled = false;
+    el.btnMgReady.textContent = 'DAJE, PRONTO! 🔥';
+  }
+
+  el.btnMgReady.onclick = () => {
+    sfx.click();
+    if (mode === 'online' && isHost) {
+      broadcastEvent('MG_GO', { mgId: mg.id });
+    }
+    el.mgIntro.classList.add('hidden');
+    if (activeMgHandle) activeMgHandle.cleanup();
+
+    const singleLocalHuman = mode === 'local' && state.players.filter((p) => !p.isBot).length === 1;
+    const isAuth = mode === 'local' || isHost;
+
+    // In multi-human local pass&play, other humans are temporarily simulated by AI so everyone is in the 3D arena!
+    const arenaPlayers = state.players.map((p) => ({
+      ...p,
+      isBot: mode === 'local' ? p.id !== player.id : p.isBot
+    }));
+
+    activeMgHandle = runPvPMinigame(mg.id, el.mgArena, {
+      players: arenaPlayers,
+      myPlayerId: player.id,
+      isAuthority: isAuth,
+      onSendInput: (input) => {
+        if (mode === 'online' && !isHost) {
+          net.sendToHost({ type: 'MG_INPUT', playerId: myPlayerId, input });
+        }
+      },
+      onBroadcastSnap: (snap) => {
+        if (mode === 'online' && isHost) {
+          broadcastEvent('MG_SNAP', { snap });
+        }
+      },
+      onTimer: (t) => (el.mgTimer.textContent = String(t)),
+      onScore: (s) => (el.mgScore.textContent = String(s)),
+      onFinish: (finalScore, allScoresMap) => {
+        activeMgHandle = null;
+        if (mode === 'local') {
+          if (singleLocalHuman && allScoresMap) {
+            mgSession.scores = { ...allScoresMap };
+            finalizeMinigameScores();
+          } else {
+            mgSession.scores[player.id] = finalScore;
+            // Record bot scores from the arena if not yet set
+            if (allScoresMap) {
+              state.players.filter((p) => p.isBot).forEach((b) => {
+                if (allScoresMap[b.id] !== undefined) mgSession.scores[b.id] = allScoresMap[b.id];
+              });
+            }
+            nextLocalMinigamePlayer();
+          }
+        } else if (isHost) {
+          mgSession.scores = allScoresMap ? { ...allScoresMap } : { [player.id]: finalScore };
+          finalizeOnlineMinigame();
+        } else {
+          showWaitingForOthersUI();
+        }
+      }
+    });
+  };
+}
+
+function showWaitingForOthersUI() {
+  el.mgArena.innerHTML = `
+    <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px">
+      <div style="font-size:3rem">⏳</div>
+      <h3 style="margin:0">Ottimo punteggio!</h3>
+      <p style="margin:0;color:#c8c2f0">In attesa degli altri giocatori...</p>
+    </div>
+  `;
+}
+
+function checkOnlineMinigameComplete() {
+  if (!isHost) return;
+  const allDone = state.players.every((p) => mgSession.scores[p.id] !== undefined);
+  if (allDone) finalizeOnlineMinigame();
+}
+
+function finalizeOnlineMinigame() {
+  if (state.phase !== 'minigame') return;
+  clearTimeout(mgSession.timeoutId);
+  state.players.forEach((p) => {
+    if (mgSession.scores[p.id] === undefined) mgSession.scores[p.id] = 0;
+  });
+  finalizeMinigameScores();
+}
+
+function finalizeMinigameScores() {
+  const rewards = [12, 9, 7, 5, 4, 3, 2, 2, 1, 1, 1, 1];
+  const ranking = state.players
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      avatar: p.avatar,
+      score: mgSession.scores[p.id] || 0
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  ranking.forEach((entry, idx) => {
+    const reward = rewards[idx] ?? 1;
+    entry.reward = reward;
+    const player = state.players.find((p) => p.id === entry.id);
+    if (player) {
+      player.coins += reward;
+      player.totalCoinsEarned += reward;
+      if (idx === 0) player.minigamesWon += 1;
+    }
+  });
+
+  playSfx('fanfare', true);
+  broadcastEvent('MG_RESULTS', { ranking });
+  showMinigameResultsUI(ranking, isHost);
+}
+
+function showMinigameResultsUI(ranking, canContinue) {
+  el.mgIntro.classList.add('hidden');
+  el.mgResults.classList.remove('hidden');
+  el.mgResultsTitle.textContent = '🏆 Classifica Minigioco';
+  const medals = ['🥇', '🥈', '🥉'];
+  el.mgRankingList.innerHTML = ranking
+    .map(
+      (r, i) => `
+      <div class="rank-row">
+        <span class="rank-pos">${medals[i] || `${i + 1}°`}</span>
+        <span style="font-size:1.3rem">${r.avatar}</span>
+        <span class="rank-name">${r.name} <small style="opacity:0.7">(${r.score} pt)</small></span>
+        <span class="rank-reward">+${r.reward} 🪙</span>
+      </div>
+    `
+    )
+    .join('');
+
+  el.btnMgContinue.textContent = 'Torna al Tabellone';
+  el.btnMgContinue.classList.toggle('hidden', !canContinue);
+  el.btnMgContinue.onclick = () => {
+    sfx.click();
+    finishRoundAndProceed();
+  };
+}
+
+function finishRoundAndProceed() {
+  if (!isHost) return;
+  if (state.round >= state.maxTurns) {
+    finishGameWithBonusStars();
+    return;
+  }
+  state.round += 1;
+  state.phase = 'board';
+  state.currentPlayerIndex = 0;
+  enterBoardScreen();
+  syncAll();
+  startTurn();
+}
+
+// ============================================================
+// END GAME: BONUS STARS & PODIUM
+// ============================================================
+function finishGameWithBonusStars() {
+  state.phase = 'podium';
+
+  const richest = [...state.players].sort((a, b) => b.totalCoinsEarned - a.totalCoinsEarned)[0];
+  richest.stars += 1;
+
+  const champ = [...state.players].sort((a, b) => b.minigamesWon - a.minigamesWon)[0];
+  champ.stars += 1;
+
+  const bonuses = [
+    `🍾 <strong>Stella Prosecco d'Oro (+1 ⭐):</strong> ${richest.avatar} ${richest.name} (${richest.totalCoinsEarned} monete accumulate!)`,
+    `🧨 <strong>Stella Fenomeno dei Minigiochi (+1 ⭐):</strong> ${champ.avatar} ${champ.name} (${champ.minigamesWon} vittorie!)`
+  ];
+
+  const ranking = [...state.players].sort((a, b) => b.stars - a.stars || b.coins - a.coins);
+
+  playSfx('fanfare', true);
+  broadcastEvent('SHOW_PODIUM', { bonuses, ranking });
+  showPodiumScreen(bonuses, ranking);
+}
+
+function showPodiumScreen(bonuses, ranking) {
+  showScreen('podium');
+  el.bonusStarsBox.innerHTML = bonuses.map((b) => `<div>${b}</div>`).join('');
+
+  const medals = ['👑', '🥈', '🥉'];
+  el.finalPodium.innerHTML = ranking
+    .map(
+      (p, i) => `
+      <div class="podium-item ${i === 0 ? 'winner' : ''}">
+        <span style="font-size:1.6rem">${medals[i] || `${i + 1}°`}</span>
+        <span style="font-size:1.8rem">${p.avatar}</span>
+        <div style="flex:1;text-align:left">
+          <div style="font-weight:800;font-size:1.05rem">${p.name}</div>
+          <div style="font-size:0.85rem;color:#c8c2f0">⭐ ${p.stars} Stelle • 🪙 ${p.coins} Monete</div>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+
+  startConfetti();
+}
+
+function startConfetti() {
+  if (confettiStop) confettiStop();
+  const canvas = el.confettiCanvas;
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  const palette = ['#ffce32', '#4cd4ff', '#ff5d8f', '#38e58d', '#c77dff'];
+  const pieces = Array.from({ length: 85 }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * -canvas.height,
+    w: 7 + Math.random() * 6,
+    h: 10 + Math.random() * 8,
+    vy: 1.8 + Math.random() * 3.2,
+    vx: (Math.random() - 0.5) * 1.6,
+    rot: Math.random() * Math.PI * 2,
+    vr: (Math.random() - 0.5) * 0.14,
+    color: palette[Math.floor(Math.random() * palette.length)]
+  }));
+
+  let raf = null;
+  let running = true;
+  function tick() {
+    if (!running) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const c of pieces) {
+      c.y += c.vy;
+      c.x += c.vx;
+      c.rot += c.vr;
+      if (c.y > canvas.height + 20) {
+        c.y = -20;
+        c.x = Math.random() * canvas.width;
+      }
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    }
+    raf = requestAnimationFrame(tick);
+  }
+  raf = requestAnimationFrame(tick);
+  confettiStop = () => {
+    running = false;
+    cancelAnimationFrame(raf);
+  };
+}
+
+// ============================================================
+// EVENT LISTENERS
+// ============================================================
+el.btnSound.addEventListener('click', () => {
+  const on = sfx.toggle();
+  el.btnSound.textContent = on ? '🔊' : '🔇';
+});
+
+el.btnOpenArcade.addEventListener('click', () => {
+  sfx.click();
+  renderArcade();
+  showScreen('arcade');
+});
+
+el.btnLeaveArcade.addEventListener('click', () => {
+  sfx.click();
+  showScreen('home');
+});
+
+el.btnLegend.addEventListener('click', () => {
+  sfx.click();
+  const lines = Object.values(SPACE_STYLE)
+    .map((s) => `<div><strong>${s.icon}</strong> — ${s.title}</div>`)
+    .join('');
+  openModal({
+    icon: '🗺️',
+    title: 'Legenda Caselle',
+    body: `<div style="text-align:left;display:flex;flex-direction:column;gap:6px">${lines}<div style="margin-top:6px"><strong>⭐ Stella</strong> — Passa sopra con ${STAR_COST} 🪙 per acquistarla!</div></div>`,
+    htmlBody: true,
+    buttons: [{ label: 'Capito!', variant: 'btn-primary', onClick: closeModal }]
+  });
+});
+
+el.btnCreateOnline.addEventListener('click', async () => {
+  sfx.click();
+  const profile = getProfile();
+  showHomeStatus('Creazione stanza online...');
+  el.btnCreateOnline.disabled = true;
+
+  try {
+    const { roomCode, peerId } = await net.createRoom();
+    mode = 'online';
+    isHost = true;
+    myPlayerId = 'p-host';
+    state = createInitialState();
+    state.players.push(
+      makePlayer({
+        id: myPlayerId,
+        name: profile.name,
+        avatar: profile.avatar,
+        color: profile.color,
+        isBot: false,
+        peerId
+      })
+    );
+
+    el.lobbyTitle.textContent = '🥂 BARACCA ONLINE';
+    el.displayRoomCode.textContent = roomCode;
+    el.qrContainer.classList.add('hidden');
+    showHomeStatus('');
+    showScreen('lobby');
+    renderLobby();
+  } catch (err) {
+    showHomeStatus(err.message || 'Errore nella creazione della stanza.');
+  } finally {
+    el.btnCreateOnline.disabled = false;
+  }
+});
+
+el.btnJoinOnline.addEventListener('click', async () => {
+  sfx.click();
+  const code = el.inputRoomCode.value.trim().toUpperCase();
+  if (code.length < 4) {
+    showHomeStatus('Inserisci il codice stanza di 4 caratteri.');
+    return;
+  }
+  const profile = getProfile();
+  showHomeStatus(`Connessione a ${code}...`);
+  el.btnJoinOnline.disabled = true;
+
+  try {
+    await net.joinRoom(code);
+    mode = 'online';
+    isHost = false;
+    el.lobbyTitle.textContent = `🥂 STANZA ${code}`;
+    el.displayRoomCode.textContent = code;
+    net.sendToHost({
+      type: 'HELLO',
+      name: profile.name,
+      avatar: profile.avatar,
+      color: profile.color
+    });
+    showHomeStatus('');
+  } catch (err) {
+    showHomeStatus(err.message || 'Stanza non trovata.');
+  } finally {
+    el.btnJoinOnline.disabled = false;
+  }
+});
+
+el.btnPlayLocal.addEventListener('click', () => {
+  sfx.click();
+  const profile = getProfile();
+  mode = 'local';
+  isHost = true;
+  myPlayerId = 'p-1';
+  state = createInitialState();
+  state.players.push(
+    makePlayer({
+      id: 'p-1',
+      name: profile.name,
+      avatar: profile.avatar,
+      color: profile.color,
+      isBot: false
+    })
+  );
+  const botAv = getUnusedAvatar();
+  state.players.push(
+    makePlayer({
+      id: 'bot-1',
+      name: `Bot ${botAv.name}`,
+      avatar: botAv.emoji,
+      color: botAv.color,
+      isBot: true
+    })
+  );
+
+  el.lobbyTitle.textContent = '🧨 SALA D\'ATTESA';
+  showScreen('lobby');
+  renderLobby();
+});
+
+el.btnLeaveLobby.addEventListener('click', () => {
+  sfx.click();
+  backToHome();
+});
+
+el.btnShareNative.addEventListener('click', async () => {
+  sfx.click();
+  const url = `${window.location.origin}${window.location.pathname}?room=${net.roomCode}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'ORA CAPODANNO IO 🍾',
+        text: `Entra nella baracca! Codice stanza: ${net.roomCode} 🍾🔥`,
+        url
+      });
+      return;
+    } catch {}
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    el.btnShareNative.textContent = '✅ COPIATO!';
+    setTimeout(() => (el.btnShareNative.textContent = '📤 INVITA'), 1800);
+  } catch {
+    prompt('Condividi questo link:', url);
+  }
+});
+
+[el.lobbyReactions, el.boardReactions].forEach((bar) => {
+  if (!bar) return;
+  bar.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-rx]');
+    if (btn) sendReaction(btn.dataset.rx);
+  });
+});
+
+el.btnHostSkip.addEventListener('click', () => {
+  if (isHost && !state.turnBusy) {
+    sfx.click();
+    executeRollTurn();
+  }
+});
+
+el.btnCopyLink.addEventListener('click', async () => {
+  sfx.click();
+  const url = `${window.location.origin}${window.location.pathname}?room=${net.roomCode}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    el.btnCopyLink.textContent = '✅ Copiato!';
+    setTimeout(() => (el.btnCopyLink.textContent = '📋 Link'), 1800);
+  } catch {
+    prompt('Copia questo link:', url);
+  }
+});
+
+el.btnShowQr.addEventListener('click', () => {
+  sfx.click();
+  const url = `${window.location.origin}${window.location.pathname}?room=${net.roomCode}`;
+  el.qrImage.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(url)}`;
+  el.qrContainer.classList.toggle('hidden');
+});
+
+el.btnAddHuman.addEventListener('click', () => {
+  sfx.click();
+  if (state.players.length >= MAX_PLAYERS) return;
+  const av = getUnusedAvatar();
+  const num = state.players.length + 1;
+  state.players.push(
+    makePlayer({
+      id: 'p-' + Date.now(),
+      name: `Giocatore ${num}`,
+      avatar: av.emoji,
+      color: av.color,
+      isBot: false
+    })
+  );
+  renderLobby();
+});
+
+function addBotToLobby() {
+  sfx.click();
+  if (state.players.length >= MAX_PLAYERS) return;
+  const av = getUnusedAvatar();
+  state.players.push(
+    makePlayer({
+      id: 'bot-' + Date.now(),
+      name: `Bot ${av.name}`,
+      avatar: av.emoji,
+      color: av.color,
+      isBot: true
+    })
+  );
+  syncAll();
+}
+
+el.btnAddBot.addEventListener('click', addBotToLobby);
+el.btnOnlineAddBot.addEventListener('click', addBotToLobby);
+
+el.boardSelector.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !isHost) return;
+  sfx.click();
+  state.boardId = btn.dataset.board || 'island';
+  syncAll();
+});
+
+el.turnsSelector.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !isHost) return;
+  sfx.click();
+  state.maxTurns = Number(btn.dataset.turns) || 5;
+  syncAll();
+});
+
+el.btnStartGame.addEventListener('click', () => {
+  if (!isHost || state.players.length < 2) return;
+  sfx.fanfare();
+  const board = getBoard(state.boardId);
+  state.phase = 'board';
+  state.round = 1;
+  state.currentPlayerIndex = 0;
+  state.starSpace = board.starCandidates[Math.floor(Math.random() * board.starCandidates.length)];
+  if (boardRenderer) boardRenderer.resetVisualPositions();
+  enterBoardScreen();
+  syncAll();
+  startTurn();
+});
+
+el.btnRollDice.addEventListener('click', () => {
+  sfx.click();
+  if (mode === 'online' && !isHost) {
+    net.sendToHost({ type: 'ACTION_ROLL' });
+  } else {
+    executeRollTurn();
+  }
+});
+
+el.btnUseItem.addEventListener('click', () => {
+  sfx.click();
+  if (mode === 'online' && !isHost) {
+    net.sendToHost({ type: 'ACTION_USE_ITEM' });
+  } else {
+    const active = state.players[state.currentPlayerIndex];
+    executeUseItem(active);
+  }
+});
+
+el.btnPlayAgain.addEventListener('click', () => {
+  sfx.click();
+  backToHome();
+});
+
+initHome();

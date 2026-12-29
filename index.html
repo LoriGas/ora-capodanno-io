@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#14072e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>ORA CAPODANNO IO 🍾 — Party Game Multiplayer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <!-- Three.js for real 3D WebGL minigames (zero-build, GitHub Pages ready) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+  <!-- PeerJS for serverless WebRTC multiplayer on GitHub Pages -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+</head>
+<body>
+  <div id="app">
+    <!-- Floating New Year Chaos Background -->
+    <div class="party-bg-floaters" aria-hidden="true">
+      <span>🍾</span><span>🎆</span><span>🥂</span><span>🪩</span><span>🧨</span><span>⭐</span>
+    </div>
+
+    <!-- Top floating audio toggle -->
+    <button id="btn-sound" class="icon-fab" aria-label="Attiva o disattiva audio" title="Audio">🔊</button>
+
+    <!-- ==================== SCREEN: HOME / MENU ==================== -->
+    <section id="screen-home" class="screen active">
+      <div class="container home-container">
+        <div class="logo-wrap">
+          <div class="logo-badge">🍾 CAPODANNO 3D PvP • FINO A 12 GIOCATORI</div>
+          <h1 class="game-title">
+            <span class="title-top">ORA</span>
+            <span class="title-mid">CAPODANNO</span>
+            <span class="title-bot">IO! 🍾</span>
+          </h1>
+          <p class="game-subtitle">Spumante, botti, stelle rubate e amicizie rovinate prima di mezzanotte!</p>
+        </div>
+
+        <div class="card profile-card card-chaos">
+          <div class="sticker-tag">🔥 CHI SEI?</div>
+          <label class="field-label" for="input-name">Il tuo nome da festa</label>
+          <input id="input-name" type="text" maxlength="12" placeholder="Es. Zio Peppe" autocomplete="off" />
+
+          <div class="field-label">Scegli la tua faccia da Capodanno</div>
+          <div id="avatar-grid" class="avatar-grid"></div>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-create-online" class="btn btn-primary btn-lg">
+            <span class="btn-icon">🍾</span>
+            <span>
+              <strong>APRI LA BARACCA ONLINE</strong>
+              <small>Crea stanza con codice e QR per gli amici</small>
+            </span>
+          </button>
+
+          <div class="join-row">
+            <input id="input-room-code" type="text" maxlength="6" placeholder="CODICE" autocomplete="off" autocapitalize="characters" />
+            <button id="btn-join-online" class="btn btn-secondary">ENTRA! 🚀</button>
+          </div>
+
+          <button id="btn-play-local" class="btn btn-accent btn-lg">
+            <span class="btn-icon">🧨</span>
+            <span>
+              <strong>CAOS LOCALE / SOLO VS BOT</strong>
+              <small>Passa il telefono o umilia i Bot</small>
+            </span>
+          </button>
+
+          <button id="btn-open-arcade" class="btn btn-lime btn-lg">
+            <span class="btn-icon">🕹️</span>
+            <span>
+              <strong>SALA SCONTRI 3D (14 GIOCHI PvP)</strong>
+              <small>Jump Club, Onde Shock, Palle di Fuoco, Colore Giusto...</small>
+            </span>
+          </button>
+        </div>
+
+        <p id="home-status" class="status-msg"></p>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN: ARCADE / SALA MINIGIOCHI ==================== -->
+    <section id="screen-arcade" class="screen">
+      <div class="container">
+        <div class="lobby-header">
+          <button id="btn-leave-arcade" class="btn-back">← MENU</button>
+          <h2 class="comic-heading">🕹️ SALA ABUSIVA</h2>
+          <div style="width:60px"></div>
+        </div>
+        <div class="hype-ticker">🔥 Scegli un minigioco, spacca il vetro del telefono e fai il record!</div>
+        <div id="arcade-grid" class="arcade-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN: LOBBY ==================== -->
+    <section id="screen-lobby" class="screen">
+      <div class="container lobby-container">
+        <div class="lobby-header">
+          <button id="btn-leave-lobby" class="btn-back">← SCAPPA</button>
+          <h2 id="lobby-title" class="comic-heading">🥂 SALA D'ATTESA</h2>
+          <div style="width:64px"></div>
+        </div>
+
+        <div id="lobby-hype" class="hype-ticker">🚨 AVVISO: chi arriva ultimo paga lo spumante a tutti! 🍾</div>
+
+        <div id="room-code-box" class="card room-code-card card-chaos hidden">
+          <div class="sticker-tag">📡 INVITA TUTTI</div>
+          <div class="room-code-top">
+            <div>
+              <div class="field-label">Codice Stanza</div>
+              <div id="display-room-code" class="room-code-text">----</div>
+            </div>
+            <div class="room-share-btns">
+              <button id="btn-share-native" class="btn btn-sm btn-primary">📤 INVITA</button>
+              <button id="btn-copy-link" class="btn btn-sm btn-secondary">📋</button>
+              <button id="btn-show-qr" class="btn btn-sm btn-lime">📷 QR</button>
+            </div>
+          </div>
+          <div id="qr-container" class="qr-container hidden">
+            <img id="qr-image" alt="QR Code Stanza" />
+            <small>Inquadra con lo smartphone per entrare nel delirio!</small>
+          </div>
+          <div id="net-status" class="net-pill">🟢 Baracca aperta</div>
+        </div>
+
+        <div class="card card-chaos">
+          <div class="card-row-between">
+            <div class="field-label">🥳 COMBRICCOLA (<span id="lobby-count">1</span>/12)</div>
+            <div id="local-add-controls" class="hidden">
+              <button id="btn-add-human" class="btn btn-xs btn-secondary">+ AMICO</button>
+              <button id="btn-add-bot" class="btn btn-xs btn-lime">+ BOT</button>
+            </div>
+            <div id="online-bot-controls" class="hidden">
+              <button id="btn-online-add-bot" class="btn btn-xs btn-lime">+ AGGIUNGI BOT</button>
+            </div>
+          </div>
+          <div id="lobby-players" class="player-list"></div>
+          <div class="reaction-bar" id="lobby-reactions">
+            <button data-rx="🍾">🍾</button>
+            <button data-rx="🔥">🔥</button>
+            <button data-rx="😂">😂</button>
+            <button data-rx="💀">💀</button>
+            <button data-rx="👏">👏</button>
+          </div>
+        </div>
+
+        <div id="lobby-settings" class="card card-chaos">
+          <div class="field-label">🗺️ SCEGLI IL CAMPO DI BATTAGLIA</div>
+          <div class="segmented" id="board-selector" style="margin-bottom:12px">
+            <button data-board="island" class="seg-btn active">🍾 Mezzanotte<small>Classica</small></button>
+            <button data-board="cosmos" class="seg-btn">🧨 Botti<small>Caos & Sfide</small></button>
+            <button data-board="prosecco" class="seg-btn">🥂 Prosecco<small>Monete & Shop</small></button>
+          </div>
+
+          <div class="field-label">⏱️ QUANTO DURA LA FESTA?</div>
+          <div class="segmented" id="turns-selector">
+            <button data-turns="5" class="seg-btn active">5 Turni<small>Aperitivo</small></button>
+            <button data-turns="10" class="seg-btn">10 Turni<small>Cenone</small></button>
+            <button data-turns="15" class="seg-btn">15 Turni<small>Fino all'alba</small></button>
+          </div>
+        </div>
+
+        <button id="btn-start-game" class="btn btn-primary btn-lg btn-mega">
+          🍾 STAPPA E INIZIA IL DELIRIO!
+        </button>
+        <p id="lobby-hint" class="status-msg"></p>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN: BOARD GAME ==================== -->
+    <section id="screen-board" class="screen">
+      <header class="board-hud">
+        <div class="hud-round">
+          <span id="hud-turn-badge">Turno 1/5</span>
+          <span id="hud-phase-label">⭐ Stella: 20 🪙</span>
+          <button id="btn-legend" class="btn-mini-help" title="Legenda caselle">❓</button>
+        </div>
+        <div id="hud-players" class="hud-players"></div>
+      </header>
+
+      <div class="board-stage">
+        <canvas id="board-canvas"></canvas>
+        <div id="board-toast" class="board-toast hidden"></div>
+        <div id="dice-overlay" class="dice-overlay hidden">
+          <div id="dice-overlay-num" class="dice-overlay-box">🎲</div>
+        </div>
+      </div>
+
+      <footer class="board-dock">
+        <div id="turn-banner" class="turn-banner">
+          <span id="turn-avatar" class="turn-avatar">🦊</span>
+          <div class="turn-info">
+            <strong id="turn-player-name">Tocca a Marco</strong>
+            <small id="turn-instruction">Spara il dado!</small>
+          </div>
+        </div>
+
+        <div id="action-controls" class="action-controls">
+          <button id="btn-use-item" class="btn btn-lime hidden">🎒 Oggetto</button>
+          <button id="btn-host-skip" class="btn btn-outline hidden" title="Fai tirare il dado al posto del giocatore assente">⏭️ Tira tu</button>
+          <button id="btn-roll-dice" class="btn btn-dice">
+            <span id="dice-face" class="dice-face">🎲</span>
+            <span>SPARA IL DADO! 💥</span>
+          </button>
+        </div>
+        <div class="reaction-bar reaction-bar-compact" id="board-reactions">
+          <button data-rx="🍾">🍾</button>
+          <button data-rx="🔥">🔥</button>
+          <button data-rx="😂">😂</button>
+          <button data-rx="💀">💀</button>
+          <button data-rx="👏">👏</button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ==================== SCREEN: MINIGAME ==================== -->
+    <section id="screen-minigame" class="screen">
+      <header class="mg-header">
+        <div>
+          <div class="mg-tag" id="mg-tag-label">🧨 MINIGIOCO CAPODANNO</div>
+          <h2 id="mg-title">Pioggia di Monete</h2>
+        </div>
+        <div class="mg-stats">
+          <div class="mg-stat-pill">⏱️ <span id="mg-timer">15</span>s</div>
+          <div class="mg-stat-pill">⭐ <span id="mg-score">0</span></div>
+        </div>
+      </header>
+
+      <div id="mg-intro" class="mg-overlay">
+        <div class="card card-chaos mg-intro-card">
+          <div id="mg-intro-icon" class="mg-big-icon">🪙</div>
+          <h3 id="mg-intro-title" class="comic-heading">Pioggia di Monete</h3>
+          <p id="mg-intro-desc">Trascina il cestino per raccogliere le monete ed evitare le bombe!</p>
+          <div id="mg-intro-turn" class="mg-turn-pill hidden"></div>
+          <button id="btn-mg-ready" class="btn btn-primary btn-lg">DAJE, PRONTO! 🔥</button>
+        </div>
+      </div>
+
+      <div id="mg-arena" class="mg-arena"></div>
+
+      <div id="mg-results" class="mg-overlay hidden">
+        <div class="card card-chaos mg-results-card">
+          <h3 id="mg-results-title" class="comic-heading">🏆 CLASSIFICA BOTTI</h3>
+          <div id="mg-ranking-list" class="ranking-list"></div>
+          <button id="btn-mg-continue" class="btn btn-primary btn-lg">TORNA AL TABELLONE 🍾</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN: PODIUM / FINAL ==================== -->
+    <section id="screen-podium" class="screen">
+      <canvas id="confetti-canvas"></canvas>
+      <div class="container podium-container">
+        <div class="logo-badge">🎆 MEZZANOTTE PASSATA! 🍾</div>
+        <h2 class="podium-title">RE DEL CAPODANNO! 👑</h2>
+
+        <div id="bonus-stars-box" class="card card-chaos bonus-card"></div>
+        <div id="final-podium" class="podium-list"></div>
+
+        <button id="btn-play-again" class="btn btn-primary btn-lg">🍾 UN'ALTRA BOTTIGLIA!</button>
+      </div>
+    </section>
+
+    <!-- ==================== MODAL (Star / Shop / Legend) ==================== -->
+    <div id="game-modal" class="modal-backdrop hidden">
+      <div class="card card-chaos modal-card">
+        <div id="modal-icon" class="modal-icon">⭐</div>
+        <h3 id="modal-title" class="comic-heading">Titolo</h3>
+        <div id="modal-body" class="modal-body-text">Descrizione</div>
+        <div id="modal-actions" class="modal-actions"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
