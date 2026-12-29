@@ -699,14 +699,15 @@ function buildCar3D(colorHex, isMe = false) {
 // ============================================================
 export function runPvPMinigame(mgId, arenaEl, config) {
   const {
-    players, myPlayerId, isAuthority = true,
+    players, myPlayerId, isAuthority = true, addArcadeRivals = false,
     onSendInput, onBroadcastSnap, onTimer, onScore, onFinish
   } = config;
 
   arenaEl.innerHTML = '';
 
   let roster = players.map((p) => ({ ...p }));
-  if (roster.length < 4 && isAuthority) {
+  // Only add extra AI rivals in solo Arcade practice mode, never in synced multiplayer matches!
+  if (addArcadeRivals && roster.length < 4) {
     const extraBots = [
       { id: 'rival-1', name: 'Zio Peppe', color: '#ff006e', isBot: true },
       { id: 'rival-2', name: 'Nonna Turbo', color: '#00f5d4', isBot: true },

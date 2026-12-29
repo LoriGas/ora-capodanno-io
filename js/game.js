@@ -581,6 +581,7 @@ function startArcadeMinigame(mg) {
       players: [soloPlayer],
       myPlayerId: soloPlayer.id,
       isAuthority: true,
+      addArcadeRivals: true,
       onTimer: (t) => (el.mgTimer.textContent = String(t)),
       onScore: (s) => (el.mgScore.textContent = String(s)),
       onFinish: (finalScore) => {
