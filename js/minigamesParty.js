@@ -15,7 +15,7 @@ import {
   getArenaScale,
   getCheckerTexture,
   Particles3D
-} from './minigamesCore.js?v=23';
+} from './minigamesCore.js?v=31';
 
 // ============================================================
 // 17. PAGINE SCHIACCIATUTTO 3D — Mario Party Booksquirm!

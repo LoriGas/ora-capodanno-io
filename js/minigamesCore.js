@@ -102,7 +102,12 @@ export function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov 
   scene.background = new THREE.Color(bg);
   if (fogDensity > 0) scene.fog = new THREE.FogExp2(bg, fogDensity);
 
-  const calcFov = (w, h) => (w > h ? Math.max(40, fov - 8) : fov);
+  const calcFov = (w, h) => {
+    const aspect = w / Math.max(1, h);
+    if (aspect > 1.7) return Math.min(68, fov + 5);
+    if (aspect > 1.15) return Math.min(64, fov + 2);
+    return fov;
+  };
   const camera = new THREE.PerspectiveCamera(calcFov(W, H), W / H, 0.1, 200);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });

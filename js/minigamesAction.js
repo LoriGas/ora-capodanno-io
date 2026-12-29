@@ -13,7 +13,7 @@ import {
   getCheckerTexture,
   getRoadTexture,
   Particles3D
-} from './minigamesCore.js?v=23';
+} from './minigamesCore.js?v=31';
 
 // ============================================================
 // 8. GARA DRIFT PvP 3D — Moving Traffic + Jump Ramps + Manual Nitro Button!
