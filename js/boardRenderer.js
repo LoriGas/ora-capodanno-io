@@ -1,4 +1,4 @@
-import { getBoard, SPACE_STYLE } from './boardData.js?v=33';
+import { getBoard, getNextSpaceIndices, SPACE_STYLE } from './boardData.js?v=34';
 
 export class BoardRenderer {
   constructor(canvas, { onSpaceClick } = {}) {
@@ -310,45 +310,77 @@ export class BoardRenderer {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Thick dark track base
-    ctx.beginPath();
-    spaces.forEach((s, idx) => {
-      if (idx === 0) ctx.moveTo(s.x, s.y);
-      else ctx.lineTo(s.x, s.y);
-    });
-    ctx.closePath();
-    ctx.lineWidth = 30;
-    ctx.strokeStyle = board.theme.pathBase || '#0b031c';
-    ctx.stroke();
+    // Collect all directed edges (main ring + shortcut branches!)
+    const edges = [];
+    for (let i = 0; i < spaces.length; i++) {
+      const nexts = getNextSpaceIndices(board, i);
+      nexts.forEach((ni) => {
+        if (spaces[ni]) {
+          const isShortcut = Boolean(spaces[i].isShortcut || spaces[ni].isShortcut);
+          edges.push({ a: spaces[i], b: spaces[ni], isShortcut });
+        }
+      });
+    }
 
-    // Glowing inner track ribbon
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = board.theme.pathGlow;
-    ctx.setLineDash([14, 16]);
-    ctx.lineDashOffset = -this.time * 26;
-    ctx.stroke();
+    // Thick dark track base for every edge
+    for (const e of edges) {
+      ctx.beginPath();
+      ctx.moveTo(e.a.x, e.a.y);
+      ctx.lineTo(e.b.x, e.b.y);
+      ctx.lineWidth = e.isShortcut ? 24 : 30;
+      ctx.strokeStyle = board.theme.pathBase || '#0b031c';
+      ctx.stroke();
+    }
+
+    // Glowing inner track ribbon (magenta neon for risky shortcut, board glow for main ring!)
+    for (const e of edges) {
+      ctx.beginPath();
+      ctx.moveTo(e.a.x, e.a.y);
+      ctx.lineTo(e.b.x, e.b.y);
+      ctx.lineWidth = e.isShortcut ? 8 : 10;
+      ctx.strokeStyle = e.isShortcut ? '#ff006e' : board.theme.pathGlow;
+      ctx.setLineDash([14, 16]);
+      ctx.lineDashOffset = -this.time * 26;
+      ctx.stroke();
+    }
     ctx.setLineDash([]);
 
-    // Small directional chevrons between spaces so flow is crystal clear
-    for (let i = 0; i < spaces.length; i++) {
-      const a = spaces[i];
-      const b = spaces[(i + 1) % spaces.length];
-      const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2;
-      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+    // Small directional chevrons on every edge so branching flow is crystal clear
+    for (const e of edges) {
+      const mx = (e.a.x + e.b.x) / 2;
+      const my = (e.a.y + e.b.y) / 2;
+      const ang = Math.atan2(e.b.y - e.a.y, e.b.x - e.a.x);
 
       ctx.save();
       ctx.translate(mx, my);
       ctx.rotate(ang);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = e.isShortcut ? '#ffd60a' : '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(7, 0);
+      ctx.moveTo(8, 0);
       ctx.lineTo(-5, -6);
       ctx.lineTo(-2, 0);
       ctx.lineTo(-5, 6);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+    }
+
+    // Draw pulsing "🧭 BIVIO" badge above junction spaces!
+    for (const sp of spaces) {
+      if (sp.branches && sp.branches.length > 1) {
+        const bob = Math.sin(this.time * 5) * 4;
+        ctx.save();
+        ctx.font = '900 18px Fredoka, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#090314';
+        ctx.fillRect(sp.x - 42, sp.y - 62 + bob, 84, 24);
+        ctx.strokeStyle = '#ffd60a';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(sp.x - 42, sp.y - 62 + bob, 84, 24);
+        ctx.fillStyle = '#ffd60a';
+        ctx.fillText('🧭 BIVIO', sp.x, sp.y - 45 + bob);
+        ctx.restore();
+      }
     }
 
     ctx.restore();

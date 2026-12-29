@@ -1,6 +1,6 @@
 import { sfx } from './audio.js?v=23';
-import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=33';
-import { BoardRenderer } from './boardRenderer.js?v=33';
+import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=34';
+import { BoardRenderer } from './boardRenderer.js?v=34';
 import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=33';
 import { NetworkManager } from './network.js?v=27';
 
@@ -1048,7 +1048,7 @@ async function executeUseItem(player) {
     triggerBoardFX(player.space, '🛡️ SCUDO!', '#4cd4ff');
     showToast(`🛡️ ${player.name} attiva lo Scudo Party!`, true);
   } else if (itemId === 'warp') {
-    const len = board.spaces.length;
+    const len = board.mainLoopLength || board.spaces.length;
     player.space = (state.starSpace - 2 + len) % len;
     playSfx('star', true);
     triggerBoardFX(player.space, '🔮 WARP!', '#c77dff');
@@ -1108,9 +1108,36 @@ async function executeRollTurn() {
   await sleep(600);
   showDiceOverlay('', false, true);
 
-  // Move step-by-step
+  // Move step-by-step (with strategic Mario Party junctions!)
   for (let s = 0; s < steps; s++) {
-    player.space = (player.space + 1) % board.spaces.length;
+    const curSp = board.spaces[player.space];
+    let nextIdx;
+    if (curSp && Array.isArray(curSp.branches) && curSp.branches.length > 1) {
+      const rem = steps - s;
+      if (!player.isBot) {
+        const picked = await askPlayerChoice(player, {
+          icon: '🧭',
+          title: 'BIVIO! Scegli la strada!',
+          body: `Ti restano ${rem} ${rem === 1 ? 'passo' : 'passi'}. Vuoi il giro sicuro o la scorciatoia rischiosa?`,
+          buttons: curSp.branches.map((b, bi) => ({
+            label: b.label,
+            value: String(b.to),
+            variant: bi === 0 ? 'btn-secondary' : 'btn-accent'
+          }))
+        });
+        nextIdx = Number(picked);
+        if (!Number.isFinite(nextIdx) || !board.spaces[nextIdx]) nextIdx = curSp.branches[0].to;
+      } else {
+        // Bot takes shortcut if Star is in the second half of the board!
+        const takeShortcut = state.starSpace >= 13 && Math.random() < 0.72;
+        nextIdx = takeShortcut ? curSp.branches[1].to : curSp.branches[0].to;
+        showToast(`🧭 ${player.name} sceglie ${takeShortcut ? 'la SCORCIATOIA ⚡!' : 'il giro sicuro!'}`, true);
+      }
+    } else {
+      nextIdx = getNextSpaceIndices(board, player.space)[0];
+    }
+
+    player.space = nextIdx;
     playSfx('step', true);
     syncAll();
     await sleep(260);
@@ -1283,7 +1310,9 @@ async function resolveSpaceEffect(player, space, board) {
         triggerBoardFX(last.space, '+7 🪙 💖', '#ff5d8f');
         showToast(`💖 Regalo della fortuna! ${last.name} riceve +7 🪙!`, true);
       } else if (roll === 3) {
-        player.space = (player.space + 3) % board.spaces.length;
+        for (let k = 0; k < 3; k++) {
+          player.space = getNextSpaceIndices(board, player.space)[0];
+        }
         playSfx('step', true);
         triggerBoardFX(player.space, '🌪️ +3!', '#4cd4ff');
         showToast(`🌪️ Vento Turbo! ${player.name} avanza di +3 caselle!`, true);
@@ -1314,6 +1343,77 @@ async function resolveSpaceEffect(player, space, board) {
           playSfx('coin', true);
           triggerBoardFX(player.space, '+7 🪙!', '#ffd60a');
           showToast(`🎁 Zaino pieno: ${player.name} incassa +7 🪙!`, true);
+        }
+      }
+      syncAll();
+      break;
+    }
+    case 'boss': {
+      // ZIO CAPODANNO SPACE (Bowser Space!) — 5 hilarious chaotic disasters!
+      player.redHits = (player.redHits || 0) + 1;
+      playSfx('horn', true);
+      triggerBoardFX(player.space, '😈 ZIO CAPODANNO!', '#ff006e');
+      showToast(`😈 ${player.name} finisce da ZIO CAPODANNO!`, true);
+      await sleep(950);
+
+      const chaos = Math.floor(Math.random() * 5);
+      if (chaos === 0) {
+        // BOWSER REVOLUTION / COMUNISMO DI CAPODANNO!
+        const total = state.players.reduce((sum, p) => sum + p.coins, 0);
+        const share = Math.floor(total / Math.max(1, state.players.length));
+        state.players.forEach((p) => { p.coins = share; });
+        playSfx('boom', true);
+        triggerBoardFX(player.space, `☭ TUTTI A ${share} 🪙!`, '#ff006e');
+        showToast(`😈 COMUNISMO DI CAPODANNO! Tutte le monete divise equamente: ${share} 🪙 a testa! 😱`, true);
+      } else if (chaos === 1) {
+        // TASSA SPUMANTE (-5 a tutti tranne chi ha scudo!)
+        state.players.forEach((p) => {
+          if (p.shield) {
+            p.shield = false;
+            triggerBoardFX(p.space, '🛡️ SALVO!', '#4cd4ff');
+          } else {
+            p.coins = Math.max(0, p.coins - 5);
+          }
+        });
+        playSfx('bad', true);
+        triggerBoardFX(player.space, '🍾 TASSA -5 🪙!', '#ff3b5c');
+        showToast(`😈 TASSA SPUMANTE! Tutti pagano -5 🪙 a Zio Capodanno!`, true);
+      } else if (chaos === 2) {
+        // MISCHIA TOTALE DELLE POSIZIONI!
+        const positions = state.players.map((p) => p.space);
+        positions.push(positions.shift());
+        state.players.forEach((p, idx) => {
+          p.space = positions[idx];
+          triggerBoardFX(p.space, '🌪️ MESCOLATO!', '#c77dff');
+        });
+        playSfx('horn', true);
+        showToast(`😈 CAOS TOTALE! Zio Capodanno mescola le posizioni di TUTTI! 🌪️`, true);
+      } else if (chaos === 3) {
+        // FUGA DELLA STELLA!
+        const choices = board.starCandidates.filter((idx) => idx !== state.starSpace);
+        state.starSpace = choices[Math.floor(Math.random() * choices.length)];
+        playSfx('bad', true);
+        triggerBoardFX(state.starSpace, '⭐ SCAPPATA QUI!', '#ffd60a');
+        showToast(`😈 FUGA DELLA STELLA! Zio Capodanno sposta la Stella dall'altra parte!`, true);
+      } else {
+        // BOMBA PERSONALE (-7 o +10 per pietà se hai 0!)
+        if (player.shield) {
+          player.shield = false;
+          playSfx('star', true);
+          triggerBoardFX(player.space, '🛡️ PARATO!', '#4cd4ff');
+          showToast(`🛡️ Lo Scudo salva ${player.name} dalla furia di Zio Capodanno!`, true);
+        } else if (player.coins === 0) {
+          player.coins += 10;
+          player.totalCoinsEarned += 10;
+          playSfx('star', true);
+          triggerBoardFX(player.space, '😈 +10 PIETÀ!', '#ffd60a');
+          showToast(`😈 Zio Capodanno ha pietà di ${player.name} (0 🪙) e gli regala +10 🪙!`, true);
+        } else {
+          const lost = Math.min(7, player.coins);
+          player.coins -= lost;
+          playSfx('boom', true);
+          triggerBoardFX(player.space, `😈 -${lost} 🪙!`, '#ff006e');
+          showToast(`😈 Zio Capodanno confisca -${lost} 🪙 a ${player.name}!`, true);
         }
       }
       syncAll();

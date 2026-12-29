@@ -74,8 +74,9 @@ export const SPACE_STYLE = {
   blue:  { fill: '#2c9cff', stroke: '#9cd7ff', icon: '+3', title: 'Casella Blu (+3 🪙)' },
   red:   { fill: '#f2445b', stroke: '#ff9aa8', icon: '-3', title: 'Casella Rossa (-3 🪙)' },
   event: { fill: '#31d687', stroke: '#a8f7ce', icon: '?!', title: 'Evento Party casuale' },
-  duel:  { fill: '#ff8a2b', stroke: '#ffd0a1', icon: '⚔️', title: 'Sfida (ruba 4 🪙)' },
-  shop:  { fill: '#9f63ff', stroke: '#dfc7ff', icon: '🎒', title: 'Negozio Oggetti' }
+  duel:  { fill: '#ff8a2b', stroke: '#ffd0a1', icon: '⚔️', title: 'Sfida (scegli chi derubare!)' },
+  shop:  { fill: '#9f63ff', stroke: '#dfc7ff', icon: '🎒', title: 'Negozio Oggetti' },
+  boss:  { fill: '#1c0524', stroke: '#ff006e', icon: '😈', title: 'Zio Capodanno! (Roulette Disastri!)' }
 };
 
 export const BOARDS = {
@@ -97,6 +98,7 @@ export const BOARDS = {
       decor: ['🍾', '🎆', '🥂', '🪩']
     },
     starCandidates: [3, 6, 8, 9, 12, 13, 16, 18, 19, 20],
+    mainLoopLength: 22,
     spaces: [
       { id: 0,  x: 500, y: 865, type: 'start' },
       { id: 1,  x: 375, y: 855, type: 'blue' },
@@ -104,11 +106,17 @@ export const BOARDS = {
       { id: 3,  x: 165, y: 740, type: 'event' },
       { id: 4,  x: 120, y: 635, type: 'red' },
       { id: 5,  x: 125, y: 520, type: 'shop' },
-      { id: 6,  x: 175, y: 420, type: 'blue' },
+      {
+        id: 6, x: 175, y: 420, type: 'blue',
+        branches: [
+          { to: 7, label: '🛣️ Giro Esterno (Sicuro)' },
+          { to: 22, label: '⚡ Scorciatoia (😈 Zio Capodanno!)' }
+        ]
+      },
       { id: 7,  x: 135, y: 305, type: 'blue' },
       { id: 8,  x: 185, y: 195, type: 'duel' },
       { id: 9,  x: 295, y: 135, type: 'blue' },
-      { id: 10, x: 420, y: 125, type: 'red' },
+      { id: 10, x: 420, y: 125, type: 'boss' },
       { id: 11, x: 535, y: 165, type: 'event' },
       { id: 12, x: 645, y: 125, type: 'blue' },
       { id: 13, x: 765, y: 145, type: 'blue' },
@@ -119,7 +127,9 @@ export const BOARDS = {
       { id: 18, x: 860, y: 675, type: 'blue' },
       { id: 19, x: 785, y: 775, type: 'duel' },
       { id: 20, x: 685, y: 830, type: 'blue' },
-      { id: 21, x: 590, y: 855, type: 'red' }
+      { id: 21, x: 590, y: 855, type: 'red', next: 0 },
+      { id: 22, x: 335, y: 335, type: 'boss', next: 23, isShortcut: true },
+      { id: 23, x: 665, y: 335, type: 'event', next: 15, isShortcut: true }
     ]
   },
   cosmos: {
@@ -140,19 +150,26 @@ export const BOARDS = {
       decor: ['🧨', '💥', '🪩', '🔥']
     },
     starCandidates: [3, 5, 7, 10, 12, 14, 16, 19, 21],
+    mainLoopLength: 22,
     spaces: [
       { id: 0,  x: 500, y: 870, type: 'start' },
       { id: 1,  x: 365, y: 840, type: 'blue' },
       { id: 2,  x: 240, y: 780, type: 'event' },
       { id: 3,  x: 145, y: 685, type: 'duel' },
       { id: 4,  x: 115, y: 560, type: 'shop' },
-      { id: 5,  x: 175, y: 450, type: 'blue' },
+      {
+        id: 5, x: 175, y: 450, type: 'blue',
+        branches: [
+          { to: 6, label: '🛣️ Giro Esterno (Sfide)' },
+          { to: 22, label: '⚡ Scorciatoia Caos (😈 Boss!)' }
+        ]
+      },
       { id: 6,  x: 120, y: 335, type: 'red' },
       { id: 7,  x: 175, y: 215, type: 'event' },
       { id: 8,  x: 290, y: 145, type: 'blue' },
       { id: 9,  x: 410, y: 195, type: 'duel' },
       { id: 10, x: 500, y: 120, type: 'blue' },
-      { id: 11, x: 595, y: 195, type: 'red' },
+      { id: 11, x: 595, y: 195, type: 'boss' },
       { id: 12, x: 715, y: 145, type: 'shop' },
       { id: 13, x: 830, y: 220, type: 'event' },
       { id: 14, x: 880, y: 340, type: 'blue' },
@@ -162,7 +179,9 @@ export const BOARDS = {
       { id: 18, x: 755, y: 790, type: 'event' },
       { id: 19, x: 635, y: 845, type: 'blue' },
       { id: 20, x: 565, y: 865, type: 'duel' },
-      { id: 21, x: 500, y: 780, type: 'shop' }
+      { id: 21, x: 500, y: 780, type: 'shop', next: 0 },
+      { id: 22, x: 340, y: 345, type: 'boss', next: 23, isShortcut: true },
+      { id: 23, x: 660, y: 345, type: 'duel', next: 14, isShortcut: true }
     ]
   },
   prosecco: {
@@ -182,14 +201,21 @@ export const BOARDS = {
       accent: '#ffd60a',
       decor: ['🥂', '🌴', '💎', '⭐']
     },
-    starCandidates: [2, 5, 8, 11, 14, 17, 20],
+    starCandidates: [2, 5, 8, 11, 14, 17, 19],
+    mainLoopLength: 20,
     spaces: [
       { id: 0,  x: 500, y: 875, type: 'start' },
       { id: 1,  x: 360, y: 810, type: 'blue' },
       { id: 2,  x: 200, y: 825, type: 'blue' },
       { id: 3,  x: 135, y: 690, type: 'shop' },
       { id: 4,  x: 220, y: 565, type: 'event' },
-      { id: 5,  x: 110, y: 450, type: 'blue' },
+      {
+        id: 5, x: 110, y: 450, type: 'blue',
+        branches: [
+          { to: 6, label: '🛣️ Giro Esterno (Sicuro)' },
+          { to: 20, label: '⚡ Scorciatoia VIP (😈 + 🎒 Shop!)' }
+        ]
+      },
       { id: 6,  x: 165, y: 300, type: 'blue' },
       { id: 7,  x: 295, y: 265, type: 'duel' },
       { id: 8,  x: 345, y: 125, type: 'blue' },
@@ -197,17 +223,30 @@ export const BOARDS = {
       { id: 10, x: 655, y: 125, type: 'blue' },
       { id: 11, x: 705, y: 265, type: 'event' },
       { id: 12, x: 835, y: 300, type: 'blue' },
-      { id: 13, x: 890, y: 450, type: 'red' },
+      { id: 13, x: 890, y: 450, type: 'boss' },
       { id: 14, x: 780, y: 565, type: 'blue' },
       { id: 15, x: 865, y: 690, type: 'shop' },
       { id: 16, x: 800, y: 825, type: 'blue' },
       { id: 17, x: 640, y: 810, type: 'duel' },
       { id: 18, x: 565, y: 745, type: 'event' },
-      { id: 19, x: 435, y: 745, type: 'blue' }
+      { id: 19, x: 435, y: 745, type: 'blue', next: 0 },
+      { id: 20, x: 335, y: 350, type: 'boss', next: 21, isShortcut: true },
+      { id: 21, x: 665, y: 350, type: 'shop', next: 13, isShortcut: true }
     ]
   }
 };
 
 export function getBoard(boardId) {
   return BOARDS[boardId] || BOARDS.island;
+}
+
+export function getNextSpaceIndices(board, spaceIdx) {
+  const sp = board.spaces[spaceIdx];
+  if (!sp) return [0];
+  if (Array.isArray(sp.branches) && sp.branches.length > 0) {
+    return sp.branches.map((b) => b.to);
+  }
+  if (typeof sp.next === 'number') return [sp.next];
+  const loopLen = board.mainLoopLength || board.spaces.length;
+  return [(spaceIdx + 1) % loopLen];
 }
