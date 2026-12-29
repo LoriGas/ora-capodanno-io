@@ -1,8 +1,8 @@
-import { sfx } from './audio.js';
-import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js';
-import { BoardRenderer } from './boardRenderer.js';
-import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js';
-import { NetworkManager } from './network.js';
+import { sfx } from './audio.js?v=23';
+import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=23';
+import { BoardRenderer } from './boardRenderer.js?v=23';
+import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=23';
+import { NetworkManager } from './network.js?v=23';
 
 // ============================================================
 // DOM REFERENCES
@@ -370,13 +370,13 @@ function showScreen(name) {
   }
   // Switch upbeat Mario Party background music per screen!
   if (name === 'home' || name === 'arcade' || name === 'lobby') {
-    sfx.setMusic('lobby');
+    sfx.setMusic?.('lobby');
   } else if (name === 'board') {
-    sfx.setMusic(isFeverRound() ? 'board_fever' : 'board');
+    sfx.setMusic?.(isFeverRound() ? 'board_fever' : 'board');
   } else if (name === 'minigame') {
-    sfx.setMusic('minigame');
+    sfx.setMusic?.('minigame');
   } else if (name === 'podium') {
-    sfx.setMusic('podium');
+    sfx.setMusic?.('podium');
   }
 }
 
@@ -505,7 +505,6 @@ function sleep(ms) {
 // HOME, ARCADE & LOBBY
 // ============================================================
 function initHome() {
-  sfx.setMusic('lobby');
   el.inputName.value = localStorage.getItem('sf_name') || '';
 
   el.avatarGrid.innerHTML = '';
@@ -525,6 +524,8 @@ function initHome() {
     });
     el.avatarGrid.appendChild(btn);
   });
+
+  sfx.setMusic?.('lobby');
 
   const params = new URLSearchParams(window.location.search);
   const urlRoom = params.get('room');

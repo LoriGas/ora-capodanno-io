@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sfx } from './audio.js';
+import { sfx } from './audio.js?v=23';
 import {
   animateFighter3D,
   buildCar3D,
@@ -13,7 +13,7 @@ import {
   getCheckerTexture,
   getRoadTexture,
   Particles3D
-} from './minigamesCore.js';
+} from './minigamesCore.js?v=23';
 
 // ============================================================
 // 8. GARA DRIFT PvP 3D — Moving Traffic + Jump Ramps + Manual Nitro Button!

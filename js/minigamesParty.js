@@ -5,7 +5,7 @@
 // 19. Bob-omb Kick Arena (Calcia-Bombe 3D)
 // ============================================================
 import * as THREE from 'three';
-import { sfx } from './audio.js';
+import { sfx } from './audio.js?v=23';
 import {
   animateFighter3D,
   buildFighter3D,
@@ -15,7 +15,7 @@ import {
   getArenaScale,
   getCheckerTexture,
   Particles3D
-} from './minigamesCore.js';
+} from './minigamesCore.js?v=23';
 
 // ============================================================
 // 17. PAGINE SCHIACCIATUTTO 3D — Mario Party Booksquirm!

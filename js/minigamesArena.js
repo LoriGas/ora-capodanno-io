@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sfx } from './audio.js';
+import { sfx } from './audio.js?v=23';
 import {
   animateFighter3D,
   buildFighter3D,
@@ -12,7 +12,7 @@ import {
   getCheckerTexture,
   getLavaTexture,
   Particles3D
-} from './minigamesCore.js';
+} from './minigamesCore.js?v=23';
 
 // ============================================================
 // 1. AUTOSCONTRO 3D — Pinball Bumpers + Giant/Turbo Power-Ups + Sudden Death

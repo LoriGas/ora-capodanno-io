@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sfx } from './audio.js';
+import { sfx } from './audio.js?v=23';
 
 // ============================================================
 // PROCEDURAL CANVAS TEXTURES (CRISP, GLOSSY, ZERO EXTERNAL FILES)
