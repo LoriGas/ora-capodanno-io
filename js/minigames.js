@@ -17,13 +17,13 @@ import {
   startSoccerChaos3D,
   startTiltPlatform3D,
   startTreasureBrawl3D
-} from './minigamesAction.js?v=32';
+} from './minigamesAction.js?v=33';
 import {
   startBombKick3D,
   startBookSquirm3D,
   startHotRope3D,
   startPushyPenguins3D
-} from './minigamesParty.js?v=32';
+} from './minigamesParty.js?v=33';
 
 export const MINIGAMES = [
   {

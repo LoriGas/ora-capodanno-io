@@ -17,53 +17,53 @@ export const AVATARS = [
 
 export const ITEMS = [
   {
-    id: 'double_dice',
-    name: 'Dado Doppio',
-    icon: '🎲🎲',
-    cost: 8,
-    desc: 'Lancia 2 dadi in questo turno (2–12 passi)!'
-  },
-  {
     id: 'turbo',
     name: 'Fungo Turbo',
     icon: '🍄',
     cost: 6,
-    desc: 'Aggiungi +3 al risultato del tuo dado!'
+    desc: 'Aggiunge +3 passi al risultato del tuo prossimo dado (4–9 passi totali).'
   },
   {
     id: 'shield',
     name: 'Scudo Party',
     icon: '🛡️',
     cost: 7,
-    desc: 'Ti protegge dalla prossima casella Rossa o furto!'
+    desc: 'Resta attivo finché non ti salva da una Casella Rossa, Spallata, Calamita o Fantasma!'
+  },
+  {
+    id: 'double_dice',
+    name: 'Dado Doppio',
+    icon: '🎲🎲',
+    cost: 8,
+    desc: 'Tiri 2 dadi insieme in questo turno (da 2 a 12 passi!).'
   },
   {
     id: 'magnet',
     name: 'Calamita Monete',
     icon: '🧲',
     cost: 10,
-    desc: 'Ruba 5 monete al giocatore più ricco!'
-  },
-  {
-    id: 'warp',
-    name: 'Teletrasporto ⭐',
-    icon: '🔮',
-    cost: 14,
-    desc: 'Ti porta a 2 caselle prima della Stella!'
+    desc: 'Ruba subito 5 monete al rivale più ricco in classifica!'
   },
   {
     id: 'triple_dice',
     name: 'Dado Triplo',
     icon: '🎲🎲🎲',
     cost: 12,
-    desc: 'Lancia 3 DADI in questo turno (3–18 passi)!'
+    desc: 'Tiri 3 DADI insieme in questo turno (da 3 a 18 passi! Perfetto per correre alla Stella).'
+  },
+  {
+    id: 'warp',
+    name: 'Teletrasporto ⭐',
+    icon: '🔮',
+    cost: 14,
+    desc: 'Ti teletrasporta all\'istante a sole 2 caselle prima della Stella!'
   },
   {
     id: 'ghost_boo',
     name: 'Fantasma Ladro',
     icon: '👻',
     cost: 15,
-    desc: 'Scegli un rivale: ruba 8 🪙 oppure 1 STELLA ⭐ (se hai 20 🪙)!'
+    desc: 'Scegli una vittima: rubi 8 🪙 gratis OPPURE 1 STELLA ⭐ (se hai 20 🪙 in tasca)!'
   }
 ];
 

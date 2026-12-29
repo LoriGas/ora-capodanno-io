@@ -1,7 +1,7 @@
 import { sfx } from './audio.js?v=23';
-import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=30';
-import { BoardRenderer } from './boardRenderer.js?v=30';
-import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=32';
+import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=33';
+import { BoardRenderer } from './boardRenderer.js?v=33';
+import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=33';
 import { NetworkManager } from './network.js?v=27';
 
 // ============================================================
@@ -403,6 +403,7 @@ function handleClientReceive(msg) {
           icon: msg.icon,
           title: msg.title,
           body: msg.body,
+          htmlBody: Boolean(msg.htmlBody),
           buttons: msg.buttons.map((b) => ({
             label: b.label,
             variant: b.variant,
@@ -554,13 +555,14 @@ function closeModal() {
   el.modal.classList.add('hidden');
 }
 
-function askPlayerChoice(player, { icon, title, body, buttons }) {
+function askPlayerChoice(player, { icon, title, body, htmlBody = false, buttons }) {
   return new Promise((resolve) => {
     if (mode === 'local' || player.id === myPlayerId) {
       openModal({
         icon,
         title,
         body,
+        htmlBody,
         buttons: buttons.map((b) => ({
           label: b.label,
           variant: b.variant,
@@ -578,6 +580,7 @@ function askPlayerChoice(player, { icon, title, body, buttons }) {
         icon,
         title,
         body,
+        htmlBody,
         buttons
       });
     } else {
@@ -1345,10 +1348,20 @@ async function resolveSpaceEffect(player, space, board) {
       }));
       buttons.push({ label: 'Esci dal negozio', value: 'none', variant: 'btn-outline' });
 
+      const catalogHtml = affordable
+        .map(
+          (it) =>
+            `<div style="background:rgba(255,255,255,0.08);border:2px solid #090314;border-radius:10px;padding:6px 8px;text-align:left">` +
+            `<div><strong>${it.icon} ${it.name}</strong> <span style="color:#ffd60a">(${it.cost} 🪙)</span></div>` +
+            `<div style="font-size:0.78rem;color:#e6d8ff;margin-top:2px">${it.desc}</div></div>`
+        )
+        .join('');
+
       const choice = await askPlayerChoice(player, {
         icon: '🎒',
-        title: 'Negozio Party',
-        body: `Hai ${player.coins} 🪙. Scegli un oggetto speciale!`,
+        title: `Negozio Party (Hai ${player.coins} 🪙)`,
+        body: `<div style="display:flex;flex-direction:column;gap:6px;max-height:34dvh;overflow-y:auto;margin-bottom:4px">${catalogHtml}</div>`,
+        htmlBody: true,
         buttons
       });
 
@@ -1835,10 +1848,17 @@ el.btnLegend.addEventListener('click', () => {
   const lines = Object.values(SPACE_STYLE)
     .map((s) => `<div><strong>${s.icon}</strong> — ${s.title}</div>`)
     .join('');
+  const itemLines = ITEMS
+    .map((it) => `<div><strong>${it.icon} ${it.name} (${it.cost} 🪙)</strong> — ${it.desc}</div>`)
+    .join('');
   openModal({
     icon: '🗺️',
-    title: 'Legenda Caselle',
-    body: `<div style="text-align:left;display:flex;flex-direction:column;gap:6px">${lines}<div style="margin-top:6px"><strong>⭐ Stella</strong> — Passa sopra con ${STAR_COST} 🪙 per acquistarla!</div></div>`,
+    title: 'Guida Caselle & Oggetti',
+    body: `<div style="text-align:left;display:flex;flex-direction:column;gap:5px;max-height:52dvh;overflow-y:auto;font-size:0.84rem">` +
+      `<div style="color:#ffd60a;font-weight:900">🗺️ CASELLE</div>${lines}` +
+      `<div style="margin-top:4px"><strong>⭐ Stella</strong> — Costa ${getStarCost()} 🪙 (${isFeverRound() ? 'SCONTO FEVER!' : '15 🪙 negli ultimi 2 turni!'})</div>` +
+      `<div style="color:#00f5d4;font-weight:900;margin-top:8px">🎒 OGGETTI NEGOZIO</div>${itemLines}` +
+      `</div>`,
     htmlBody: true,
     buttons: [{ label: 'Capito!', variant: 'btn-primary', onClick: closeModal }]
   });

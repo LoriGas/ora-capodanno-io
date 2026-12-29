@@ -105,7 +105,7 @@ export function startBookSquirm3D(arenaEl, cfg) {
 
   function setupNextPage() {
     pageNum++;
-    const baseR = Math.max(1.55, 2.55 - (pageNum - 1) * 0.15);
+    const baseR = Math.max(1.32, 2.45 - (pageNum - 1) * 0.19);
     holes.forEach((h, i) => {
       const segW = (halfW * 1.55) / holeCount;
       const cx = -halfW * 0.78 + segW * (i + 0.5) + (Math.random() - 0.5) * 1.8;
@@ -120,7 +120,7 @@ export function startBookSquirm3D(arenaEl, cfg) {
     starX = (Math.random() - 0.5) * (halfW * 1.4);
     starZ = (Math.random() - 0.5) * (halfD * 1.2);
     phase = 'warn';
-    phaseTimer = Math.max(1.55, 2.85 - (pageNum - 1) * 0.18);
+    phaseTimer = Math.max(1.22, 2.65 - (pageNum - 1) * 0.22);
     pageY = 12;
   }
   setupNextPage();
@@ -1117,8 +1117,9 @@ export function startHotRope3D(arenaEl, cfg) {
           }
         }
       } else {
-        const baseSpd = Math.min(5.2, 2.65 + jumpsCleared * 0.14);
-        const mult = speedMode === 'fast' ? 1.38 : speedMode === 'slow' ? 0.62 : 1.0;
+        const inferno = timeLeft <= 10;
+        const baseSpd = Math.min(5.9, 2.8 + jumpsCleared * 0.18 + (inferno ? 0.7 : 0));
+        const mult = speedMode === 'fast' ? 1.42 : speedMode === 'slow' ? 0.58 : 1.0;
         ropeSpeed = baseSpd * mult;
         ropeAngle += ropeSpeed * dt;
 
@@ -1134,11 +1135,11 @@ export function startHotRope3D(arenaEl, cfg) {
           jumpsCleared++;
           sfx.click();
 
-          // Surprise Mario Party speed changes every 2-3 jumps!
-          if (jumpsCleared >= 3 && jumpsCleared % 3 === 0) {
-            const modes = ['normal', 'fast', 'slow'];
+          // Surprise Mario Party speed changes every 2 jumps!
+          if (jumpsCleared >= 2 && jumpsCleared % 2 === 0) {
+            const modes = ['normal', 'fast', 'slow', 'fast'];
             speedMode = modes[Math.floor(Math.random() * modes.length)];
-            if (speedMode === 'fast') { showBanner('🔥 TURBO CORDA!', '#ff2a55'); sfx.horn(); }
+            if (speedMode === 'fast') { showBanner(inferno ? '⚡ INFERNO TURBO!' : '🔥 TURBO CORDA!', '#ff2a55'); sfx.horn(); }
             else if (speedMode === 'slow') { showBanner('🐌 FINTA LENTA!', '#00f5d4'); sfx.click(); }
           }
 
@@ -1153,8 +1154,12 @@ export function startHotRope3D(arenaEl, cfg) {
               sfx.boom();
               if (f.isMe) sfx.vibrate(65);
             } else {
-              f.score += 6;
-              if (f.isMe) sfx.coin();
+              const isCombo = jumpsCleared % 5 === 0;
+              f.score += isCombo ? 12 : 6;
+              if (f.isMe) {
+                if (isCombo) { showBanner(`🔥 COMBO ${jumpsCleared} SALTI! +12`, '#ffd60a'); sfx.star(); }
+                else sfx.coin();
+              }
             }
           }
         }
@@ -1168,8 +1173,9 @@ export function startHotRope3D(arenaEl, cfg) {
             const ri = remoteInputs.get(f.id);
             if (ri) { wantJump = ri.dash; ri.dash = false; }
           } else {
-            // Bot jumps when fire-rope approaches the bottom (falling side cosA < 0, sinA < -0.55)
-            if (cosA < 0 && sinA < -0.48 && sinA > -0.88 && f.y <= 0.05 && Math.random() > 0.08) {
+            // Bots react realistically and occasionally get tricked by fast/slow speed feints!
+            const failChance = speedMode === 'fast' ? 0.22 : speedMode === 'slow' ? 0.18 : 0.1;
+            if (cosA < 0 && sinA < -0.48 && sinA > -0.88 && f.y <= 0.05 && Math.random() > failChance) {
               wantJump = true;
             }
           }
@@ -1217,10 +1223,14 @@ export function startHotRope3D(arenaEl, cfg) {
 
     warnLine.material.opacity = sinA < -0.5 ? 0.85 : 0.2;
 
+    const infernoNow = timeLeft <= 10;
+    beadMat.color.setHex(infernoNow ? 0x00f5d4 : 0xff9e00);
+    beadMat.emissive.setHex(infernoNow ? 0x0077ff : 0xff3b00);
+
     const aliveCount = fighters.filter((f) => f.alive).length;
     setHudPill(
-      `🔥 SALTI: ${jumpsCleared} • IN VITA: ${aliveCount}/${fighters.length}`,
-      speedMode === 'fast' ? '#ff2a55' : speedMode === 'slow' ? '#00f5d4' : '#ff9e00',
+      `${infernoNow ? '⚡ INFERNO' : '🔥 SALTI'}: ${jumpsCleared} • IN VITA: ${aliveCount}/${fighters.length}`,
+      infernoNow ? '#00f5d4' : speedMode === 'fast' ? '#ff2a55' : speedMode === 'slow' ? '#00f5d4' : '#ff9e00',
       '#090314'
     );
 

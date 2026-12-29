@@ -1,4 +1,4 @@
-import { getBoard, SPACE_STYLE } from './boardData.js?v=30';
+import { getBoard, SPACE_STYLE } from './boardData.js?v=33';
 
 export class BoardRenderer {
   constructor(canvas, { onSpaceClick } = {}) {

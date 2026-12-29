@@ -324,6 +324,20 @@ export function startRedLight3D(arenaEl, cfg) {
     scene.add(m);
   });
 
+  // 6 Risky Bonus Gold Coins (+8 pt each!) placed in exposed spots!
+  const bonusCoins = [
+    { x: 0, z: 3 }, { x: 3.6 * s, z: -2 }, { x: -3.6 * s, z: -10 },
+    { x: 0, z: -14 }, { x: 3.4 * s, z: -18 }, { x: -3.2 * s, z: -25 }
+  ].map((p) => {
+    const m = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.55),
+      new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa6600, metalness: 0.85, roughness: 0.15 })
+    );
+    m.position.set(p.x, 0.85, p.z);
+    scene.add(m);
+    return { x: p.x, z: p.z, taken: false, mesh: m };
+  });
+
   // Giant Robot Watcher + visible sweeping red laser cones!
   const robot = new THREE.Group();
   const rHead = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.4, 3.4), new THREE.MeshStandardMaterial({ color: 0xffd60a, metalness: 0.6, roughness: 0.2 }));
@@ -411,9 +425,10 @@ export function startRedLight3D(arenaEl, cfg) {
       } else {
         switchTimer -= dt;
         if (switchTimer <= 0) {
-          if (lightState === 'green') { lightState = 'yellow'; switchTimer = 0.55; sfx.click(); }
-          else if (lightState === 'yellow') { lightState = 'red'; switchTimer = 1.2 + Math.random() * 1.2; sfx.bad(); }
-          else { lightState = 'green'; switchTimer = 1.2 + Math.random() * 1.6; sfx.coin(); }
+          const rush = timeLeft <= 10;
+          if (lightState === 'green') { lightState = 'yellow'; switchTimer = rush ? 0.38 : 0.52; sfx.click(); }
+          else if (lightState === 'yellow') { lightState = 'red'; switchTimer = 1.05 + Math.random() * 1.15; sfx.bad(); }
+          else { lightState = 'green'; switchTimer = (rush ? 0.85 : 1.15) + Math.random() * 1.3; sfx.coin(); }
         }
 
         for (const f of fighters) {
@@ -442,7 +457,17 @@ export function startRedLight3D(arenaEl, cfg) {
             for (const c of covers) collideBoxWall(f, c.x, c.z, c.hw, c.hd);
           }
 
-          f.score = Math.max(0, Math.round(((startZ - f.z) / (startZ - finishZ)) * 100));
+          for (const bc of bonusCoins) {
+            if (!bc.taken && Math.hypot(f.x - bc.x, f.z - bc.z) < 1.25) {
+              bc.taken = true;
+              bc.mesh.visible = false;
+              f.bonus = (f.bonus || 0) + 8;
+              fx.burst(bc.mesh.position, 0xffd60a, 12, 7);
+              if (f.isMe) { showBanner('🪙 BONUS +8!', '#ffd60a'); sfx.star(); }
+            }
+          }
+
+          f.score = (f.bonus || 0) + Math.max(0, Math.round(((startZ - f.z) / (startZ - finishZ)) * 100));
           if (f.z <= finishZ) {
             f.finished = true;
             f.score = 130 + Math.round(timeLeft * 3);
@@ -459,6 +484,7 @@ export function startRedLight3D(arenaEl, cfg) {
       }
     }
 
+    bonusCoins.forEach((bc) => { if (!bc.taken) bc.mesh.rotation.y += 3.5 * dt; });
     laserBeam.visible = lightState === 'red';
     if (lightState === 'red') {
       setHudPill('🔴 ROSSO! FERMO O DIETRO UN MURO!', '#ff3b5c', '#ffffff');
@@ -1460,11 +1486,12 @@ export function startTreasureBrawl3D(arenaEl, cfg) {
       onTimer(Math.ceil(timeLeft));
 
       saws.forEach((sw) => {
-        const a = elapsed * 1.45 + sw.phase;
-        sw.x = Math.cos(a) * (4.6 * s);
-        sw.z = Math.sin(a) * (4.6 * s);
+        const a = elapsed * (1.85 + Math.min(0.8, elapsed * 0.03)) + sw.phase;
+        const rad = (3.4 + Math.sin(elapsed * 2.1 + sw.phase) * 2.1) * s;
+        sw.x = Math.cos(a) * rad;
+        sw.z = Math.sin(a) * rad;
         sw.mesh.position.set(sw.x, 0.25, sw.z);
-        sw.mesh.rotation.y += 10 * dt;
+        sw.mesh.rotation.y += 14 * dt;
       });
 
       if (!isAuthority) {
