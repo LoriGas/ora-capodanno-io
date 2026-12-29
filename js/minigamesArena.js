@@ -1308,9 +1308,24 @@ export function startGoldRush3D(arenaEl, cfg) {
               drops[idx].mesh.position.set(sd[0], 0.8, sd[1]);
             });
           }
+          if (Array.isArray(snap.tg)) {
+            while (telegraphs.length > snap.tg.length) scene.remove(telegraphs.pop().ring);
+            snap.tg.forEach((st, idx) => {
+              if (!telegraphs[idx]) addTelegraph(st[0], st[1], st[2]);
+              const t = telegraphs[idx];
+              t.x = st[0]; t.z = st[1]; t.kind = st[2]; t.timer = st[3];
+              t.ring.position.set(st[0], 0.05, st[1]);
+              t.ring.material.color.setHex(st[2] === 'bomb' ? 0xff2a55 : 0x00f5d4);
+              t.ring.scale.setScalar(0.35 + Math.max(0, st[3] / 1.25) * 0.65);
+            });
+          }
           for (const sf of snap.f || []) {
             const f = fighters.find((x) => x.id === sf.id);
-            if (f) { f.x += (sf.x - f.x) * 0.5; f.z += (sf.z - f.z) * 0.5; f.score = sf.s; }
+            if (f) {
+              const nx = f.x + (sf.x - f.x) * 0.5, nz = f.z + (sf.z - f.z) * 0.5;
+              f.vx = (nx - f.x) / Math.max(0.016, dt); f.vz = (nz - f.z) / Math.max(0.016, dt);
+              f.x = nx; f.z = nz; f.score = sf.s;
+            }
           }
         }
       } else {
@@ -1444,6 +1459,7 @@ export function startGoldRush3D(arenaEl, cfg) {
           netAcc = 0;
           onBroadcastSnap({
             d: drops.map((d) => [d.x, d.z, d.kind]),
+            tg: telegraphs.map((t) => [t.x, t.z, t.kind, t.timer]),
             f: fighters.map((f) => ({ id: f.id, x: f.x, z: f.z, s: f.score }))
           });
         }
@@ -2029,6 +2045,279 @@ export function startColorMatch3D(arenaEl, cfg) {
         setSpectator(!f.alive);
         gamepad.setVisible(f.alive);
       }
+    }
+
+    fx.update(dt);
+    renderWithShake(dt);
+
+    if (timeLeft <= 0 && !isFinishing()) {
+      const w = [...fighters].sort((a, b) => b.score - a.score)[0];
+      scheduleFinish(w ? `🏆 VINCE ${w.name}!` : '🏁 FINE!', finishGame);
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  rafId = requestAnimationFrame(loop);
+  return cleanup;
+}
+
+// ============================================================
+// 15. VERNICIA TUTTO 3D — Splatoon Turf War + Splash Bomb + Mega Bucket!
+// ============================================================
+export function startPaintWar3D(arenaEl, cfg) {
+  const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
+  const { scene, camera, tickCountdown, showBanner, setHudPill, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x100426, fogDensity: 0.012, fov: 54 });
+  const fx = new Particles3D(scene);
+
+  const s = getArenaScale(roster.length);
+  const gridN = roster.length >= 7 ? 11 : 9;
+  const tileSize = 1.65;
+  const halfSpan = (gridN * tileSize) / 2;
+
+  camera.position.set(0, 17.5 * s, 12.5 * s);
+  camera.lookAt(0, 0, 0.4);
+
+  const basePlate = new THREE.Mesh(
+    new THREE.BoxGeometry(gridN * tileSize + 1.2, 0.8, gridN * tileSize + 1.2),
+    new THREE.MeshStandardMaterial({ color: 0x180a33, roughness: 0.6 })
+  );
+  basePlate.position.y = -0.55;
+  scene.add(basePlate);
+
+  const tiles = [];
+  const tileGeo = new THREE.BoxGeometry(tileSize - 0.1, 0.28, tileSize - 0.1);
+  for (let gz = 0; gz < gridN; gz++) {
+    for (let gx = 0; gx < gridN; gx++) {
+      const mat = new THREE.MeshStandardMaterial({ color: 0x2a1a4d, emissive: 0x0a0418, roughness: 0.35, metalness: 0.15 });
+      const mesh = new THREE.Mesh(tileGeo, mat);
+      const wx = (gx - (gridN - 1) / 2) * tileSize;
+      const wz = (gz - (gridN - 1) / 2) * tileSize;
+      mesh.position.set(wx, -0.05, wz);
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      tiles.push({ gx, gz, wx, wz, ownerIdx: -1, mesh, pop: 0 });
+    }
+  }
+
+  const bucket = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.65, 0.55, 1.05, 14),
+    new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa6600, metalness: 0.6, roughness: 0.2 })
+  );
+  bucket.position.set(0, 0.85, 0);
+  bucket.castShadow = true;
+  scene.add(bucket);
+  let bucketActive = false;
+  let bucketTimer = 4.5;
+  let bucketX = 0, bucketZ = 0;
+
+  const fighters = roster.map((p, idx) => {
+    const a = (idx / roster.length) * Math.PI * 2;
+    const isMe = p.id === myPlayerId;
+    const colHex = colorToHex(p.color);
+    const mesh = buildFighter3D(colHex, isMe);
+    const rad = halfSpan * 0.65;
+    mesh.position.set(Math.cos(a) * rad, 0, Math.sin(a) * rad);
+    scene.add(mesh);
+    return {
+      id: p.id, idx, name: p.name, colorHex: colHex, isBot: Boolean(p.isBot), isMe, mesh,
+      x: mesh.position.x, z: mesh.position.z, vx: 0, vz: 0, bombCd: 0, score: 0
+    };
+  });
+
+  function paintTile(t, ownerIdx) {
+    if (!t || t.ownerIdx === ownerIdx) return;
+    t.ownerIdx = ownerIdx;
+    t.pop = 0.25;
+    const col = ownerIdx >= 0 && fighters[ownerIdx] ? fighters[ownerIdx].colorHex : 0x2a1a4d;
+    t.mesh.material.color.setHex(col);
+    t.mesh.material.emissive.setHex(col);
+    t.mesh.material.emissiveIntensity = ownerIdx >= 0 ? 0.28 : 0;
+  }
+
+  function worldToTile(wx, wz) {
+    const gx = Math.round(wx / tileSize + (gridN - 1) / 2);
+    const gz = Math.round(wz / tileSize + (gridN - 1) / 2);
+    if (gx < 0 || gx >= gridN || gz < 0 || gz >= gridN) return null;
+    return tiles[gz * gridN + gx];
+  }
+
+  function recountScores() {
+    fighters.forEach((f) => { f.score = 0; });
+    for (const t of tiles) {
+      if (t.ownerIdx >= 0 && fighters[t.ownerIdx]) fighters[t.ownerIdx].score += 1;
+    }
+  }
+
+  let myInput = { ix: 0, iz: 0, dash: false };
+  let timeLeft = 24;
+  let netAcc = 0;
+  let stopped = false;
+  let lastTs = performance.now();
+  let rafId = null;
+
+  onScore(0);
+  onTimer(timeLeft);
+
+  const gamepad = createTouchGamepad(arenaEl, {
+    showJoystick: true,
+    actionLabel: '🎨 BOMBA!',
+    onInput: (ix, iz) => { myInput.ix = ix; myInput.iz = iz; },
+    onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(20); }
+  });
+
+  function cleanup() { stopped = true; cancelAnimationFrame(rafId); gamepad.destroy(); dispose(); }
+  function finishGame() {
+    cleanup();
+    const map = {};
+    fighters.forEach((f) => { map[f.id] = Math.round(f.score); });
+    const me = fighters.find((f) => f.id === myPlayerId);
+    onFinish(me ? Math.round(me.score) : 0, map);
+  }
+
+  function loop(ts) {
+    if (stopped) return;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    const counting = tickCountdown(dt);
+    if (counting) myInput.dash = false;
+
+    if (!counting && !isFinishing()) {
+      timeLeft = Math.max(0, timeLeft - dt);
+      onTimer(Math.ceil(timeLeft));
+
+      if (!isAuthority) {
+        netAcc += dt;
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        const snap = getSnapshot();
+        if (snap) {
+          bucketActive = Boolean(snap.ba); bucketX = snap.bx || 0; bucketZ = snap.bz || 0;
+          if (Array.isArray(snap.tl)) {
+            for (let i = 0; i < tiles.length && i < snap.tl.length; i++) paintTile(tiles[i], snap.tl[i]);
+          }
+          for (const sf of snap.f || []) {
+            const f = fighters.find((x) => x.id === sf.id);
+            if (f) {
+              const nx = f.x + (sf.x - f.x) * 0.5, nz = f.z + (sf.z - f.z) * 0.5;
+              f.vx = (nx - f.x) / Math.max(0.016, dt); f.vz = (nz - f.z) / Math.max(0.016, dt);
+              f.x = nx; f.z = nz; f.score = sf.s;
+            }
+          }
+        }
+      } else {
+        if (!bucketActive) {
+          bucketTimer -= dt;
+          if (bucketTimer <= 0) {
+            bucketActive = true;
+            const rt = tiles[Math.floor(Math.random() * tiles.length)];
+            bucketX = rt.wx; bucketZ = rt.wz;
+            showBanner('🪣 MEGA SECCHIO VERNICE!', '#ffd60a');
+            sfx.star();
+          }
+        }
+
+        for (const f of fighters) {
+          if (f.bombCd > 0) f.bombCd -= dt;
+          if (f.isMe) gamepad.setActionCooling(f.bombCd > 0);
+
+          let ix = 0, iz = 0, wantBomb = false;
+          if (f.id === myPlayerId) { ix = myInput.ix; iz = myInput.iz; wantBomb = myInput.dash; myInput.dash = false; }
+          else if (!f.isBot) {
+            const ri = remoteInputs.get(f.id);
+            if (ri) { ix = ri.ix; iz = ri.iz; wantBomb = ri.dash; ri.dash = false; }
+          } else {
+            let gx = 0, gz = 0;
+            if (bucketActive) { gx = bucketX; gz = bucketZ; }
+            else {
+              let best = null, bestD = 999;
+              for (const t of tiles) {
+                if (t.ownerIdx !== f.idx) {
+                  const d = Math.hypot(t.wx - f.x, t.wz - f.z);
+                  if (d < bestD) { bestD = d; best = t; }
+                }
+              }
+              if (best) { gx = best.wx; gz = best.wz; }
+            }
+            const dx = gx - f.x, dz = gz - f.z, len = Math.hypot(dx, dz) || 1;
+            ix = (dx / len) * 0.92; iz = (dz / len) * 0.92;
+            if (f.bombCd <= 0 && Math.random() < 0.03) wantBomb = true;
+          }
+
+          f.vx += ix * 30 * dt; f.vz += iz * 30 * dt;
+          f.vx *= Math.pow(0.08, dt); f.vz *= Math.pow(0.08, dt);
+          f.x = Math.max(-halfSpan + 0.65, Math.min(halfSpan - 0.65, f.x + f.vx * dt));
+          f.z = Math.max(-halfSpan + 0.65, Math.min(halfSpan - 0.65, f.z + f.vz * dt));
+
+          const curT = worldToTile(f.x, f.z);
+          if (curT) paintTile(curT, f.idx);
+
+          if (wantBomb && f.bombCd <= 0 && curT) {
+            f.bombCd = 2.6;
+            for (let dz = -1; dz <= 1; dz++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                const gx = curT.gx + dx, gz = curT.gz + dz;
+                if (gx >= 0 && gx < gridN && gz >= 0 && gz < gridN) paintTile(tiles[gz * gridN + gx], f.idx);
+              }
+            }
+            fx.burst(new THREE.Vector3(f.x, 0.6, f.z), f.colorHex, 22, 11);
+            if (f.isMe) { triggerShake(0.32); sfx.boom(); sfx.vibrate(28); }
+            for (const o of fighters) {
+              if (o === f) continue;
+              const d = Math.hypot(o.x - f.x, o.z - f.z);
+              if (d < 3.4 && d > 0.01) {
+                o.vx += ((o.x - f.x) / d) * 14;
+                o.vz += ((o.z - f.z) / d) * 14;
+              }
+            }
+          }
+
+          if (bucketActive && Math.hypot(f.x - bucketX, f.z - bucketZ) < 1.35 && curT) {
+            bucketActive = false; bucketTimer = 6.0;
+            for (const t of tiles) {
+              if (t.gx === curT.gx || t.gz === curT.gz) paintTile(t, f.idx);
+            }
+            fx.burst(new THREE.Vector3(bucketX, 0.8, bucketZ), f.colorHex, 28, 13);
+            showBanner(`🎨 ${f.name} CROCE MEGA!`, '#ffd60a');
+            triggerShake(0.4);
+            sfx.fanfare();
+          }
+        }
+
+        recountScores();
+
+        netAcc += dt;
+        if (netAcc >= 0.06) {
+          netAcc = 0;
+          onBroadcastSnap({
+            ba: bucketActive, bx: bucketX, bz: bucketZ,
+            tl: tiles.map((t) => t.ownerIdx),
+            f: fighters.map((f) => ({ id: f.id, x: f.x, z: f.z, s: f.score }))
+          });
+        }
+      }
+    }
+
+    for (const t of tiles) {
+      if (t.pop > 0) {
+        t.pop = Math.max(0, t.pop - dt);
+        t.mesh.position.y = -0.05 + Math.sin((t.pop / 0.25) * Math.PI) * 0.26;
+      } else {
+        t.mesh.position.y = -0.05;
+      }
+    }
+
+    bucket.visible = bucketActive;
+    bucket.position.set(bucketX, 0.85 + Math.sin(ts * 0.008) * 0.2, bucketZ);
+    bucket.rotation.y += 3.2 * dt;
+
+    const leader = [...fighters].sort((a, b) => b.score - a.score)[0];
+    if (leader) setHudPill(`🎨 LEADER: ${leader.name} (${leader.score} piastrelle)`, '#00f5d4', '#090314');
+
+    for (const f of fighters) {
+      f.mesh.position.set(f.x, 0, f.z);
+      if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
+      updateLabel(f.id, f.name, f.isMe, f.mesh.position, true);
+      if (f.isMe) onScore(Math.round(f.score));
     }
 
     fx.update(dt);

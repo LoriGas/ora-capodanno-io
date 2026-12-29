@@ -6,25 +6,29 @@ Un gioco party multiplayer ignorante e spumeggiante in stile **Mario Party**, pr
 
 - **🌐 Multiplayer Online tra Smartphone (Zero Backend)**: crea una stanza con codice a 4 caratteri, **link diretto** o **QR Code** (WebRTC P2P tramite PeerJS).
 - **📱 Modalità Locale (Pass & Play) + Bot AI**: gioca fino a **12 giocatori** (online da smartphone o in locale/Bot).
-- **🗺️ 2 Tabelloni Selezionabili**:
+- **🗺️ 3 Tabelloni Selezionabili**:
   - 🍾 **Piazza Mezzanotte** — classica e spumeggiante.
   - 🧨 **Botti Galattici** — caos totale con più caselle Evento, Sfida e Negozio!
+  - 🏝️ **Isola Prosecco** — percorso esteso con colpi di scena!
+- **🔥 Ultimi 2 Turni FEVER & Spallate sul Tabellone**: negli ultimi 2 turni le Stelle scendono a `15 🪙`, Blu `+6 🪙`, Rosse `-6 🪙`, atterrare su un rivale innesca una **Spallata ruba-monete**, e sulla casella Duello `⚔️` scegli tu chi derubare!
 - **🎒 5 Oggetti Speciali**: Dado Doppio, Fungo Turbo, Scudo Party, Calamita Monete e Teletrasporto Stella.
-- **🎮 14 Minigiochi 3D PvP Tutti-Contro-Tutti (WebGL / Three.js)** — ispirati a **Mario Party** e **Fall Guys**, con joystick touch a schermo, supporto verticale & orizzontale e fino a 12 giocatori insieme nella stessa arena 3D:
-  1. **Autoscontro 3D** 💥 — spintona gli amici giù dalla piattaforma che si restringe!
-  2. **Ruba la Corona 3D** 👑 — insegui chi ha la corona d'oro e tamponalo per rubargliela!
-  3. **Patata Bollente 3D** 💣 — passa la bomba 3D a un amico prima che esploda!
-  4. **Pavimento che Crolla 3D** 🌈 — *Hex-a-Gone*: taglia la strada agli altri e salta i buchi!
-  5. **Rissa per l'Oro 3D** 🪙 — lotta nell'arena 3D per diamanti e monete evitando le bombe!
-  6. **Gara Drift PvP 3D** 🏎️ — gara testa a testa in 3D con coni e pedane Nitro!
-  7. **Jump Club 3D** 🎡 — stile *Fall Guys*: salta la barra rotante sempre più veloce!
-  8. **Colore Giusto 3D** 🚨 — stile *Mario Party Hexagon Heat*: corri sul colore salvo e spintona gli altri nella lava!
-  9. **1-2-3 Stella 3D** 🚦 — Verde corri, Giallo attenzione, Rosso fermo immobile!
-  10. **Corsa Pendoli 3D** 🌊 — percorso a ostacoli stile *Fall Guys* con pendoli giganti oscillanti!
-  11. **Onde Shock 3D** ⚡ — salta le onde elettriche 3D sparate dalla torre Tesla centrale!
-  12. **Palle di Fuoco 3D** 🔥 — rissa dodgeball 3D tutti contro tutti a colpi di sfere infuocate!
-  13. **Spacca-Forzieri 3D** 🎁 — distruggi i forzieri giganti 3D e raccogli la pioggia di monete!
-  14. **Tavola Ballerina 3D** 🌪️ — resisti sulla piattaforma 3D che si inclina e spintona via i rivali!
+- **🎮 16 Minigiochi 3D PvP Tutti-Contro-Tutti (WebGL / Three.js)** — ispirati a **Mario Party** e **Fall Guys**, con joystick touch a schermo, supporto verticale & orizzontale, arene che si espandono dinamicamente e fino a 12 giocatori insieme:
+  1. **Autoscontro 3D** 💥 — respingenti da flipper, Power-Up Gigante & Turbo, piattaforma che si restringe!
+  2. **Ruba la Corona 3D** 👑 — muri di copertura, 2 portali teletrasporto e serie x3!
+  3. **Patata Bollente 3D** 💣 — pilastri, molle di salto e bonus BRIVIDO (+10) all'ultimo secondo!
+  4. **Pavimento che Crolla 3D** 🌈 — *Hex-a-Gone* su 2 piani verticali e piastrelle d'oro!
+  5. **Rissa per l'Oro 3D** 🪙 — mega-diamanti, meteore annunciate da cerchi a terra e furto monete in dash!
+  6. **Gara Drift PvP 3D** 🏎️ — traffico mobile, rampe di salto e Nitro manuale!
+  7. **Jump Club 3D** 🎡 — 8 spicchi che crollano e inversione improvvisa delle barre rotanti!
+  8. **Colore Giusto 3D** 🚨 — lava ribollente, spintoni e cristallo d'oro sulle isole a rischio!
+  9. **1-2-3 Stella 3D** 🚦 — robot gigante col laser 3D dagli occhi e 4 muri di copertura!
+  10. **Corsa Pendoli 3D** 🌊 — percorso a 4 fasi: pendoli, barre rotanti, pistoni e pedane turbo!
+  11. **Onde Shock 3D** ⚡ — torre Tesla Boss con onde shock, fulmini mirati e celle energia!
+  12. **Palle di Fuoco 3D** 🔥 — 4 pilastri e 3 Power-Up al centro (Triplo Sparo, Scudo x2, Mega-Palle)!
+  13. **Spacca-Forzieri 3D** 🎁 — Forziere Boss da 3 colpi e 2 seghe rotanti di pattuglia!
+  14. **Tavola Ballerina 3D** 🌪️ — tavola che si inclina sul peso reale dei giocatori, sfere spinate e stelle sui bordi!
+  15. **Vernicia Tutto 3D** 🎨 — *Turf War* su griglia 3D con Bomba Vernice 3x3 e Mega Secchio a croce!
+  16. **Calcio Caos 3D** ⚽ — 4 porte neon, 2 palloni giganti (uno d'ORO da +18 pt) e super calcio!
 - **🏆 Stelle Bonus & Podio Finale**: Stella Riccone e Stella Minigiochi con coriandoli.
 
 ## 🚀 Come pubblicarlo su GitHub Pages (in 1 minuto)

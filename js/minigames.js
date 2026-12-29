@@ -5,7 +5,8 @@ import {
   startGoldRush3D,
   startHexFall3D,
   startHotPotato3D,
-  startJumpClub3D
+  startJumpClub3D,
+  startPaintWar3D
 } from './minigamesArena.js';
 import {
   startFallGauntlet3D,
@@ -13,6 +14,7 @@ import {
   startRedLight3D,
   startShockDrop3D,
   startSnowball3D,
+  startSoccerChaos3D,
   startTiltPlatform3D,
   startTreasureBrawl3D
 } from './minigamesAction.js';
@@ -115,6 +117,20 @@ export const MINIGAMES = [
     icon: '🌪️',
     duration: 25,
     desc: 'La tavola si inclina davvero in base al PESO dei giocatori! 2 sfere spinate rotolanti e stelle bonus (+8) sui bordi!'
+  },
+  {
+    id: 'paint_war_3d',
+    title: 'Vernicia Tutto 3D',
+    icon: '🎨',
+    duration: 24,
+    desc: 'Colora più piastrelle 3D di tutti! Lancia la BOMBA VERNICE 3x3 🎨 e prendi il Mega Secchio per dipingere un\'intera croce!'
+  },
+  {
+    id: 'soccer_chaos_3d',
+    title: 'Calcio Caos 3D',
+    icon: '⚽',
+    duration: 26,
+    desc: '4 porte neon e 2 palloni giganti (uno d\'ORO da +18 pt)! Premi 💥 CALCIA! per sparare sassate e fare GOOOL!'
   }
 ];
 
@@ -190,7 +206,9 @@ export function runPvPMinigame(mgId, arenaEl, config) {
     shock_drop_3d: startShockDrop3D,
     snowball_3d: startSnowball3D,
     treasure_brawl_3d: startTreasureBrawl3D,
-    tilt_platform_3d: startTiltPlatform3D
+    tilt_platform_3d: startTiltPlatform3D,
+    paint_war_3d: startPaintWar3D,
+    soccer_chaos_3d: startSoccerChaos3D
   };
 
   const startFn = runners[mgId] || startBumper3D;

@@ -700,6 +700,14 @@ function backToHome() {
 // ============================================================
 // BOARD GAMEPLAY
 // ============================================================
+function isFeverRound() {
+  return state.round >= Math.max(2, state.maxTurns - 1);
+}
+
+function getStarCost() {
+  return isFeverRound() ? 15 : STAR_COST;
+}
+
 function enterBoardScreen() {
   showScreen('board');
   if (!boardRenderer) {
@@ -708,7 +716,7 @@ function enterBoardScreen() {
         sfx.click();
         const st = SPACE_STYLE[sp.type] || SPACE_STYLE.blue;
         const msg = hasStar
-          ? `⭐ QUI C'È LA STELLA! Passaci sopra con ${STAR_COST} 🪙!`
+          ? `⭐ QUI C'È LA STELLA! Passaci sopra con ${getStarCost()} 🪙!`
           : `${st.icon} ${st.title}`;
         showToast(msg);
       }
@@ -723,8 +731,13 @@ function enterBoardScreen() {
 function renderBoardUI() {
   if (boardRenderer) boardRenderer.setState(state);
 
-  el.hudTurnBadge.textContent = `Turno ${state.round}/${state.maxTurns}`;
-  el.hudPhaseLabel.textContent = `⭐ Stella: ${STAR_COST} 🪙`;
+  const fever = isFeverRound();
+  el.hudTurnBadge.textContent = fever
+    ? `🔥 Turno ${state.round}/${state.maxTurns} FEVER`
+    : `Turno ${state.round}/${state.maxTurns}`;
+  el.hudPhaseLabel.textContent = fever
+    ? `⭐ Stella SCONTATA: ${getStarCost()} 🪙!`
+    : `⭐ Stella: ${getStarCost()} 🪙`;
 
   el.hudPlayers.innerHTML = '';
   let activeCard = null;
@@ -900,6 +913,28 @@ async function executeRollTurn() {
     }
   }
 
+  // Rival Bump: landing on the same space as a rival steals coins!
+  const sameSpaceRivals = state.players.filter((p) => p.id !== player.id && p.space === player.space && p.coins > 0);
+  if (sameSpaceRivals.length > 0) {
+    const victim = sameSpaceRivals[0];
+    if (victim.shield) {
+      victim.shield = false;
+      playSfx('bad', true);
+      triggerBoardFX(victim.space, '🛡️ PARATA!', '#4cd4ff');
+      showToast(`🛡️ ${victim.name} para la spallata di ${player.name}!`, true);
+    } else {
+      const bumpAmt = Math.min(isFeverRound() ? 5 : 3, victim.coins);
+      victim.coins -= bumpAmt;
+      player.coins += bumpAmt;
+      player.totalCoinsEarned += bumpAmt;
+      playSfx('boom', true);
+      triggerBoardFX(player.space, `💥 +${bumpAmt} 🪙!`, '#ff006e');
+      showToast(`💥 SPALLATA! ${player.name} tampona ${victim.name} e gli ruba ${bumpAmt} 🪙!`, true);
+    }
+    syncAll();
+    await sleep(650);
+  }
+
   await resolveSpaceEffect(player, board.spaces[player.space], board);
 
   await sleep(650);
@@ -907,8 +942,9 @@ async function executeRollTurn() {
 }
 
 async function handleStarEncounter(player, board) {
-  if (player.coins < STAR_COST) {
-    showToast(`⭐ ${player.name} passa dalla Stella ma servono ${STAR_COST} 🪙!`, true);
+  const cost = getStarCost();
+  if (player.coins < cost) {
+    showToast(`⭐ ${player.name} passa dalla Stella ma servono ${cost} 🪙!`, true);
     await sleep(800);
     return;
   }
@@ -917,10 +953,10 @@ async function handleStarEncounter(player, board) {
   if (!player.isBot) {
     const choice = await askPlayerChoice(player, {
       icon: '⭐',
-      title: 'Hai trovato la Stella!',
-      body: `Vuoi comprare 1 Stella per ${STAR_COST} monete? (Hai ${player.coins} 🪙)`,
+      title: isFeverRound() ? '🔥 STELLA IN SCONTO FEVER!' : 'Hai trovato la Stella!',
+      body: `Vuoi comprare 1 Stella per ${cost} monete? (Hai ${player.coins} 🪙)`,
       buttons: [
-        { label: `⭐ Compra Stella (-${STAR_COST} 🪙)`, value: 'buy', variant: 'btn-primary' },
+        { label: `⭐ Compra Stella (-${cost} 🪙)`, value: 'buy', variant: 'btn-primary' },
         { label: 'No, risparmio', value: 'skip', variant: 'btn-outline' }
       ]
     });
@@ -928,7 +964,7 @@ async function handleStarEncounter(player, board) {
   }
 
   if (buy) {
-    player.coins -= STAR_COST;
+    player.coins -= cost;
     player.stars += 1;
     triggerBoardFX(player.space, '⭐ +1 STELLA!', '#ffce32');
     const choices = board.starCandidates.filter((idx) => idx !== state.starSpace);
@@ -942,15 +978,16 @@ async function handleStarEncounter(player, board) {
 }
 
 async function resolveSpaceEffect(player, space, board) {
+  const fever = isFeverRound();
   switch (space.type) {
     case 'blue':
     case 'start': {
-      const gain = space.type === 'start' ? 5 : 3;
+      const gain = (space.type === 'start' ? 5 : 3) + (fever ? 3 : 0);
       player.coins += gain;
       player.totalCoinsEarned += gain;
       playSfx('coin', true);
       triggerBoardFX(player.space, `+${gain} 🪙`, '#4cd4ff');
-      showToast(`🪙 ${player.name} guadagna +${gain} monete!`, true);
+      showToast(`${fever ? '🔥' : '🪙'} ${player.name} guadagna +${gain} monete!`, true);
       syncAll();
       break;
     }
@@ -961,11 +998,11 @@ async function resolveSpaceEffect(player, space, board) {
         triggerBoardFX(player.space, '🛡️ SALVO!', '#4cd4ff');
         showToast(`🛡️ Lo Scudo protegge ${player.name} dalla Casella Rossa!`, true);
       } else {
-        const lost = Math.min(3, player.coins);
+        const lost = Math.min(fever ? 6 : 3, player.coins);
         player.coins -= lost;
         playSfx('bad', true);
         triggerBoardFX(player.space, `-${lost} 🪙`, '#ff5468');
-        showToast(`💥 Casella Rossa! ${player.name} perde ${lost} monete!`, true);
+        showToast(`💥 Casella Rossa${fever ? ' FEVER' : ''}! ${player.name} perde ${lost} monete!`, true);
       }
       syncAll();
       break;
@@ -973,15 +1010,29 @@ async function resolveSpaceEffect(player, space, board) {
     case 'duel': {
       const rivals = state.players.filter((p) => p.id !== player.id && p.coins > 0);
       if (rivals.length > 0) {
-        rivals.sort((a, b) => b.coins - a.coins);
-        const target = rivals[0];
+        rivals.sort((a, b) => b.stars - a.stars || b.coins - a.coins);
+        let target = rivals[0];
+        if (!player.isBot && rivals.length > 1) {
+          const topRivals = rivals.slice(0, 4);
+          const pickedId = await askPlayerChoice(player, {
+            icon: '⚔️',
+            title: 'DUELLO! Scegli chi derubare!',
+            body: `Puoi soffiare fino a ${fever ? 6 : 4} 🪙 a un rivale!`,
+            buttons: topRivals.map((r) => ({
+              label: `${r.avatar} ${r.name} (⭐${r.stars} • 🪙${r.coins})`,
+              value: r.id,
+              variant: 'btn-secondary'
+            }))
+          });
+          target = rivals.find((r) => r.id === pickedId) || rivals[0];
+        }
         if (target.shield) {
           target.shield = false;
           playSfx('bad', true);
           triggerBoardFX(target.space, '🛡️ BLOCCATO!', '#4cd4ff');
           showToast(`🛡️ ${target.name} para la sfida con lo Scudo!`, true);
         } else {
-          const stolen = Math.min(4, target.coins);
+          const stolen = Math.min(fever ? 6 : 4, target.coins);
           target.coins -= stolen;
           player.coins += stolen;
           player.totalCoinsEarned += stolen;
@@ -990,23 +1041,23 @@ async function resolveSpaceEffect(player, space, board) {
           showToast(`⚔️ Sfida! ${player.name} soffia ${stolen} 🪙 a ${target.name}!`, true);
         }
       } else {
-        player.coins += 3;
-        player.totalCoinsEarned += 3;
+        player.coins += 4;
+        player.totalCoinsEarned += 4;
         playSfx('coin', true);
-        triggerBoardFX(player.space, '+3 🪙', '#ffce32');
-        showToast(`⚔️ Nessun rivale con monete: +3 🪙 bonus!`, true);
+        triggerBoardFX(player.space, '+4 🪙', '#ffce32');
+        showToast(`⚔️ Nessun rivale con monete: +4 🪙 bonus!`, true);
       }
       syncAll();
       break;
     }
     case 'event': {
-      const roll = Math.floor(Math.random() * 4);
+      const roll = Math.floor(Math.random() * 6);
       if (roll === 0) {
-        player.coins += 6;
-        player.totalCoinsEarned += 6;
+        player.coins += 7;
+        player.totalCoinsEarned += 7;
         playSfx('star', true);
-        triggerBoardFX(player.space, '+6 🪙!', '#38e58d');
-        showToast(`🎁 Forziere segreto! ${player.name} trova +6 🪙!`, true);
+        triggerBoardFX(player.space, '+7 🪙!', '#38e58d');
+        showToast(`🎁 Forziere segreto! ${player.name} trova +7 🪙!`, true);
       } else if (roll === 1) {
         state.players.forEach((p) => {
           p.coins += 3;
@@ -1014,20 +1065,48 @@ async function resolveSpaceEffect(player, space, board) {
         });
         playSfx('coin', true);
         triggerBoardFX(player.space, '🎉 +3 TUTTI!', '#ffce32');
-        showToast(`🎉 Festa per tutti! Ogni giocatore riceve +3 🪙!`, true);
+        showToast(`🎉 Brindisi per tutti! Ogni giocatore riceve +3 🪙!`, true);
       } else if (roll === 2) {
         const sorted = [...state.players].sort((a, b) => a.stars - b.stars || a.coins - b.coins);
         const last = sorted[0];
-        last.coins += 6;
-        last.totalCoinsEarned += 6;
+        last.coins += 7;
+        last.totalCoinsEarned += 7;
         playSfx('coin', true);
-        triggerBoardFX(last.space, '+6 🪙 💖', '#ff5d8f');
-        showToast(`💖 Regalo della fortuna! ${last.name} riceve +6 🪙!`, true);
-      } else {
+        triggerBoardFX(last.space, '+7 🪙 💖', '#ff5d8f');
+        showToast(`💖 Regalo della fortuna! ${last.name} riceve +7 🪙!`, true);
+      } else if (roll === 3) {
         player.space = (player.space + 3) % board.spaces.length;
         playSfx('step', true);
         triggerBoardFX(player.space, '🌪️ +3!', '#4cd4ff');
         showToast(`🌪️ Vento Turbo! ${player.name} avanza di +3 caselle!`, true);
+      } else if (roll === 4) {
+        // Swap position with a random other player!
+        const others = state.players.filter((p) => p.id !== player.id);
+        if (others.length > 0) {
+          const target = others[Math.floor(Math.random() * others.length)];
+          const tmp = player.space;
+          player.space = target.space;
+          target.space = tmp;
+          playSfx('horn', true);
+          triggerBoardFX(player.space, '🔄 SCAMBIO!', '#c77dff');
+          triggerBoardFX(target.space, '🔄 SCAMBIO!', '#c77dff');
+          showToast(`🔄 CAOS! ${player.name} e ${target.name} si scambiano di posto!`, true);
+        }
+      } else {
+        // Free surprise item (or +7 coins if bag full)
+        if (!player.item) {
+          const gift = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+          player.item = gift.id;
+          playSfx('star', true);
+          triggerBoardFX(player.space, `${gift.icon} GRATIS!`, '#ffd60a');
+          showToast(`🎒 REGALO! ${player.name} riceve ${gift.icon} ${gift.name} gratis!`, true);
+        } else {
+          player.coins += 7;
+          player.totalCoinsEarned += 7;
+          playSfx('coin', true);
+          triggerBoardFX(player.space, '+7 🪙!', '#ffd60a');
+          showToast(`🎁 Zaino pieno: ${player.name} incassa +7 🪙!`, true);
+        }
       }
       syncAll();
       break;
@@ -1321,6 +1400,10 @@ function finishRoundAndProceed() {
   state.currentPlayerIndex = 0;
   enterBoardScreen();
   syncAll();
+  if (state.round === Math.max(2, state.maxTurns - 1)) {
+    playSfx('horn', true);
+    showToast('🔥 ULTIMI 2 TURNI FEVER! Blu +6🪙, Rosse -6🪙, Stelle in sconto a 15🪙!', true);
+  }
   startTurn();
 }
 

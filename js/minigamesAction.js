@@ -899,6 +899,16 @@ export function startShockDrop3D(arenaEl, cfg) {
           while (waves.length < (snap.w || []).length) spawnWave(1.2);
           while (waves.length > (snap.w || []).length) scene.remove(waves.pop().mesh);
           (snap.w || []).forEach((r, idx) => { waves[idx].r = r; waves[idx].mesh.scale.setScalar(r); });
+          if (Array.isArray(snap.st)) {
+            while (strikes.length > snap.st.length) scene.remove(strikes.pop().ring);
+            snap.st.forEach((ss, idx) => {
+              if (!strikes[idx]) spawnStrike(ss[0], ss[1]);
+              const st = strikes[idx];
+              st.x = ss[0]; st.z = ss[1]; st.timer = ss[2];
+              st.ring.position.set(ss[0], 0.05, ss[1]);
+              st.ring.scale.setScalar(0.35 + Math.max(0, ss[2] / 1.15) * 0.65);
+            });
+          }
           for (const sf of snap.f || []) {
             const f = fighters.find((x) => x.id === sf.id);
             if (f) { f.x += (sf.x - f.x) * 0.5; f.y += (sf.y - f.y) * 0.5; f.z += (sf.z - f.z) * 0.5; f.alive = sf.a; f.score = sf.s; }
@@ -1015,6 +1025,7 @@ export function startShockDrop3D(arenaEl, cfg) {
           onBroadcastSnap({
             cx: cell.position.x, cz: cell.position.z,
             w: waves.map((w) => w.r),
+            st: strikes.map((st) => [st.x, st.z, st.timer]),
             f: fighters.map((f) => ({ id: f.id, x: f.x, y: f.y, z: f.z, a: f.alive, s: f.score }))
           });
         }
@@ -1170,7 +1181,12 @@ export function startSnowball3D(arenaEl, cfg) {
           }
           while (shots.length < (snap.b || []).length) spawnShot('', 0, 0, 0, 0, false);
           while (shots.length > (snap.b || []).length) scene.remove(shots.pop().mesh);
-          (snap.b || []).forEach((sb, idx) => { shots[idx].mesh.position.set(sb.x, 0.7, sb.z); });
+          (snap.b || []).forEach((sb, idx) => {
+            const sh = shots[idx];
+            sh.mesh.position.set(sb.x, 0.7, sb.z);
+            sh.mesh.scale.setScalar(sb.m ? 1.85 : 1.0);
+            sh.mesh.material = sb.m ? megaMat : shotMat;
+          });
         }
       } else {
         if (!orbReady) {
@@ -1293,7 +1309,7 @@ export function startSnowball3D(arenaEl, cfg) {
           onBroadcastSnap({
             or: orbReady, ot: orbType,
             f: fighters.map((f) => ({ id: f.id, x: f.x, z: f.z, s: f.score, sh: f.shieldHits })),
-            b: shots.map((sh) => ({ x: sh.x, z: sh.z }))
+            b: shots.map((sh) => ({ x: sh.x, z: sh.z, m: sh.isMega ? 1 : 0 }))
           });
         }
       }
@@ -1847,6 +1863,286 @@ export function startTiltPlatform3D(arenaEl, cfg) {
       f.mesh.getWorldPosition(worldTmp);
       updateLabel(f.id, f.name, f.isMe, worldTmp, f.alive);
       if (f.isMe) { onScore(Math.round(f.score)); setSpectator(!f.alive); gamepad.setVisible(f.alive); }
+    }
+
+    fx.update(dt);
+    renderWithShake(dt);
+
+    if (timeLeft <= 0 && !isFinishing()) {
+      const w = [...fighters].sort((a, b) => b.score - a.score)[0];
+      scheduleFinish(w ? `🏆 VINCE ${w.name}!` : '🏁 FINE!', finishGame);
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  rafId = requestAnimationFrame(loop);
+  return cleanup;
+}
+
+// ============================================================
+// 16. CALCIO CAOS 3D — 4 Neon Goals + 2 Giant Balls (Normal + Golden) + Power Kick!
+// ============================================================
+export function startSoccerChaos3D(arenaEl, cfg) {
+  const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
+  const { scene, camera, tickCountdown, showBanner, setHudPill, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x0a1628, fogDensity: 0.011, fov: 54 });
+  const fx = new Particles3D(scene);
+
+  const s = getArenaScale(roster.length);
+  const halfW = 9.5 * s;
+  const halfD = 8.2 * s;
+  const goalHalf = 2.6;
+
+  camera.position.set(0, 17.5 * s, 13.5 * s);
+  camera.lookAt(0, 0, 0.5);
+
+  const pitch = new THREE.Mesh(
+    new THREE.BoxGeometry(halfW * 2, 0.8, halfD * 2),
+    new THREE.MeshStandardMaterial({ map: getCheckerTexture('#1c8c4c', '#15733e', 6), roughness: 0.55 })
+  );
+  pitch.position.y = -0.4;
+  pitch.receiveShadow = true;
+  scene.add(pitch);
+
+  const centerCircle = new THREE.Mesh(
+    new THREE.RingGeometry(2.0, 2.22, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+  );
+  centerCircle.rotation.x = -Math.PI / 2;
+  centerCircle.position.y = 0.03;
+  scene.add(centerCircle);
+
+  const goalMat = new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa6600, metalness: 0.7, roughness: 0.2 });
+  function addGoalFrame(x, z, rotY) {
+    const g = new THREE.Group();
+    const postGeo = new THREE.CylinderGeometry(0.16, 0.16, 2.2, 10);
+    const p1 = new THREE.Mesh(postGeo, goalMat); p1.position.set(-goalHalf, 1.1, 0);
+    const p2 = new THREE.Mesh(postGeo, goalMat); p2.position.set(goalHalf, 1.1, 0);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, goalHalf * 2 + 0.3, 10), goalMat);
+    bar.rotation.z = Math.PI / 2; bar.position.set(0, 2.2, 0);
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(goalHalf * 2, 1.1),
+      new THREE.MeshBasicMaterial({ color: 0x00f5d4, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+    );
+    glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.04, 0.45);
+    g.add(p1, p2, bar, glow);
+    g.position.set(x, 0, z);
+    g.rotation.y = rotY;
+    scene.add(g);
+  }
+  addGoalFrame(0, -halfD, 0);
+  addGoalFrame(0, halfD, Math.PI);
+  addGoalFrame(-halfW, 0, Math.PI / 2);
+  addGoalFrame(halfW, 0, -Math.PI / 2);
+
+  const balls = [
+    {
+      kind: 'normal', pts: 10, r: 1.05,
+      x: -2.2, z: 0, vx: 0, vz: 0, lastTouchId: null,
+      mesh: new THREE.Mesh(
+        new THREE.IcosahedronGeometry(1.05, 1),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x003344, roughness: 0.25, metalness: 0.2 })
+      )
+    },
+    {
+      kind: 'gold', pts: 18, r: 0.92,
+      x: 2.2, z: 0, vx: 0, vz: 0, lastTouchId: null,
+      mesh: new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.92, 1),
+        new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa6600, roughness: 0.15, metalness: 0.85 })
+      )
+    }
+  ];
+  balls.forEach((b) => { b.mesh.castShadow = true; b.mesh.position.set(b.x, b.r, b.z); scene.add(b.mesh); });
+
+  const fighters = roster.map((p, idx) => {
+    const a = (idx / roster.length) * Math.PI * 2;
+    const isMe = p.id === myPlayerId;
+    const mesh = buildFighter3D(colorToHex(p.color), isMe);
+    mesh.position.set(Math.cos(a) * (5.2 * s), 0, Math.sin(a) * (4.4 * s));
+    scene.add(mesh);
+    return {
+      id: p.id, name: p.name, isBot: Boolean(p.isBot), isMe, mesh,
+      x: mesh.position.x, z: mesh.position.z, vx: 0, vz: 0, kickCd: 0, score: 0
+    };
+  });
+
+  let myInput = { ix: 0, iz: 0, dash: false };
+  let timeLeft = 26;
+  let netAcc = 0;
+  let stopped = false;
+  let lastTs = performance.now();
+  let rafId = null;
+
+  onScore(0);
+  onTimer(timeLeft);
+
+  const gamepad = createTouchGamepad(arenaEl, {
+    showJoystick: true,
+    actionLabel: '💥 CALCIA!',
+    onInput: (ix, iz) => { myInput.ix = ix; myInput.iz = iz; },
+    onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(20); }
+  });
+
+  function cleanup() { stopped = true; cancelAnimationFrame(rafId); gamepad.destroy(); dispose(); }
+  function finishGame() {
+    cleanup();
+    const map = {};
+    fighters.forEach((f) => { map[f.id] = Math.round(f.score); });
+    const me = fighters.find((f) => f.id === myPlayerId);
+    onFinish(me ? Math.round(me.score) : 0, map);
+  }
+
+  function resetBall(b) {
+    b.x = (Math.random() - 0.5) * 3.5;
+    b.z = (Math.random() - 0.5) * 3.5;
+    b.vx = (Math.random() - 0.5) * 4;
+    b.vz = (Math.random() - 0.5) * 4;
+    b.lastTouchId = null;
+  }
+
+  function loop(ts) {
+    if (stopped) return;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    const counting = tickCountdown(dt);
+    if (counting) myInput.dash = false;
+
+    if (!counting && !isFinishing()) {
+      timeLeft = Math.max(0, timeLeft - dt);
+      onTimer(Math.ceil(timeLeft));
+
+      if (!isAuthority) {
+        netAcc += dt;
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        const snap = getSnapshot();
+        if (snap) {
+          (snap.bl || []).forEach((sb, i) => {
+            if (balls[i]) {
+              balls[i].x += (sb[0] - balls[i].x) * 0.55;
+              balls[i].z += (sb[1] - balls[i].z) * 0.55;
+            }
+          });
+          for (const sf of snap.f || []) {
+            const f = fighters.find((x) => x.id === sf.id);
+            if (f) {
+              const nx = f.x + (sf.x - f.x) * 0.5, nz = f.z + (sf.z - f.z) * 0.5;
+              f.vx = (nx - f.x) / Math.max(0.016, dt); f.vz = (nz - f.z) / Math.max(0.016, dt);
+              f.x = nx; f.z = nz; f.score = sf.s;
+            }
+          }
+        }
+      } else {
+        for (const f of fighters) {
+          if (f.kickCd > 0) f.kickCd -= dt;
+          if (f.isMe) gamepad.setActionCooling(f.kickCd > 0);
+
+          let ix = 0, iz = 0, wantKick = false;
+          if (f.id === myPlayerId) { ix = myInput.ix; iz = myInput.iz; wantKick = myInput.dash; myInput.dash = false; }
+          else if (!f.isBot) {
+            const ri = remoteInputs.get(f.id);
+            if (ri) { ix = ri.ix; iz = ri.iz; wantKick = ri.dash; ri.dash = false; }
+          } else {
+            const targetBall = Math.hypot(balls[1].x - f.x, balls[1].z - f.z) < Math.hypot(balls[0].x - f.x, balls[0].z - f.z) + 2.5 ? balls[1] : balls[0];
+            const dx = targetBall.x - f.x, dz = targetBall.z - f.z, d = Math.hypot(dx, dz) || 1;
+            ix = (dx / d) * 0.94; iz = (dz / d) * 0.94;
+            if (d < 2.2 && f.kickCd <= 0) wantKick = true;
+          }
+
+          f.vx += ix * 30 * dt; f.vz += iz * 30 * dt;
+          if (wantKick && f.kickCd <= 0) {
+            f.kickCd = 0.85;
+            const len = Math.hypot(ix, iz);
+            const dx = len > 0.1 ? ix / len : Math.sin(f.mesh.rotation.y);
+            const dz = len > 0.1 ? iz / len : Math.cos(f.mesh.rotation.y);
+            f.vx += dx * 13; f.vz += dz * 13;
+            for (const b of balls) {
+              const bd = Math.hypot(b.x - f.x, b.z - f.z);
+              if (bd < b.r + 1.85) {
+                const bx = (b.x - f.x) / (bd || 1), bz = (b.z - f.z) / (bd || 1);
+                b.vx = bx * 21; b.vz = bz * 21;
+                b.lastTouchId = f.id;
+                fx.burst(b.mesh.position, b.kind === 'gold' ? 0xffd60a : 0x00f5d4, 16, 10);
+                if (f.isMe) { triggerShake(0.28); sfx.boom(); sfx.vibrate(22); }
+              }
+            }
+          }
+
+          f.vx *= Math.pow(0.09, dt); f.vz *= Math.pow(0.09, dt);
+          f.x = Math.max(-halfW + 0.65, Math.min(halfW - 0.65, f.x + f.vx * dt));
+          f.z = Math.max(-halfD + 0.65, Math.min(halfD - 0.65, f.z + f.vz * dt));
+
+          for (const b of balls) {
+            const dx = b.x - f.x, dz = b.z - f.z, d = Math.hypot(dx, dz);
+            const minD = b.r + 0.72;
+            if (d < minD && d > 0.001) {
+              const nx = dx / d, nz = dz / d;
+              b.x += nx * (minD - d); b.z += nz * (minD - d);
+              b.vx += nx * 11 + f.vx * 0.5;
+              b.vz += nz * 11 + f.vz * 0.5;
+              b.lastTouchId = f.id;
+              if (f.isMe) sfx.click();
+            }
+          }
+        }
+
+        for (const b of balls) {
+          b.x += b.vx * dt; b.z += b.vz * dt;
+          b.vx *= Math.pow(0.32, dt); b.vz *= Math.pow(0.32, dt);
+
+          const inGoalX = Math.abs(b.x) < goalHalf;
+          const inGoalZ = Math.abs(b.z) < goalHalf;
+          let scored = false;
+
+          if (b.z < -halfD + b.r * 0.4 && inGoalX) scored = true;
+          else if (b.z > halfD - b.r * 0.4 && inGoalX) scored = true;
+          else if (b.x < -halfW + b.r * 0.4 && inGoalZ) scored = true;
+          else if (b.x > halfW - b.r * 0.4 && inGoalZ) scored = true;
+
+          if (scored) {
+            const scorer = fighters.find((f) => f.id === b.lastTouchId);
+            if (scorer) {
+              scorer.score += b.pts;
+              showBanner(b.kind === 'gold' ? `⚽🌟 SUPER GOL ${scorer.name} +${b.pts}!` : `⚽ GOOOL ${scorer.name} +${b.pts}!`, b.kind === 'gold' ? '#ffd60a' : '#00f5d4');
+            } else {
+              showBanner('⚽ AUTOGOL CAOS!', '#ff006e');
+            }
+            fx.burst(b.mesh.position, b.kind === 'gold' ? 0xffd60a : 0x00f5d4, 30, 14);
+            triggerShake(0.45);
+            sfx.fanfare();
+            if (scorer && scorer.isMe) sfx.vibrate([30, 30, 60]);
+            resetBall(b);
+          } else {
+            if (Math.abs(b.x) > halfW - b.r) { b.x = Math.sign(b.x) * (halfW - b.r); b.vx *= -0.82; }
+            if (Math.abs(b.z) > halfD - b.r) { b.z = Math.sign(b.z) * (halfD - b.r); b.vz *= -0.82; }
+          }
+        }
+
+        netAcc += dt;
+        if (netAcc >= 0.055) {
+          netAcc = 0;
+          onBroadcastSnap({
+            bl: balls.map((b) => [b.x, b.z]),
+            f: fighters.map((f) => ({ id: f.id, x: f.x, z: f.z, s: f.score }))
+          });
+        }
+      }
+    }
+
+    for (const b of balls) {
+      b.mesh.position.set(b.x, b.r, b.z);
+      b.mesh.rotation.x += b.vz * dt * 0.7;
+      b.mesh.rotation.z -= b.vx * dt * 0.7;
+    }
+
+    const top = [...fighters].sort((a, b) => b.score - a.score)[0];
+    if (top) setHudPill(`⚽ BOMBER: ${top.name} (${top.score} pt)`, '#ffd60a', '#090314');
+
+    for (const f of fighters) {
+      f.mesh.position.set(f.x, 0, f.z);
+      if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
+      updateLabel(f.id, f.name, f.isMe, f.mesh.position, true);
+      if (f.isMe) onScore(Math.round(f.score));
     }
 
     fx.update(dt);
