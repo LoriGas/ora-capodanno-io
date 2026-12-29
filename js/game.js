@@ -368,6 +368,16 @@ function showScreen(name) {
   } else if (boardRenderer) {
     boardRenderer.stop();
   }
+  // Switch upbeat Mario Party background music per screen!
+  if (name === 'home' || name === 'arcade' || name === 'lobby') {
+    sfx.setMusic('lobby');
+  } else if (name === 'board') {
+    sfx.setMusic(isFeverRound() ? 'board_fever' : 'board');
+  } else if (name === 'minigame') {
+    sfx.setMusic('minigame');
+  } else if (name === 'podium') {
+    sfx.setMusic('podium');
+  }
 }
 
 function renderCurrentScreen() {
@@ -495,6 +505,7 @@ function sleep(ms) {
 // HOME, ARCADE & LOBBY
 // ============================================================
 function initHome() {
+  sfx.setMusic('lobby');
   el.inputName.value = localStorage.getItem('sf_name') || '';
 
   el.avatarGrid.innerHTML = '';
