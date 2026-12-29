@@ -76,7 +76,7 @@ export const SPACE_STYLE = {
   event: { fill: '#31d687', stroke: '#a8f7ce', icon: '?!', title: 'Evento Party casuale' },
   duel:  { fill: '#ff8a2b', stroke: '#ffd0a1', icon: '⚔️', title: 'Sfida (scegli chi derubare!)' },
   shop:  { fill: '#9f63ff', stroke: '#dfc7ff', icon: '🎒', title: 'Negozio Oggetti' },
-  boss:  { fill: '#1c0524', stroke: '#ff006e', icon: '😈', title: 'Zio Capodanno! (Roulette Disastri!)' }
+  boss:  { fill: '#1c0524', stroke: '#ff006e', icon: '😈', title: 'Netanyahu! (Roulette Disastri!)' }
 };
 
 export const BOARDS = {
@@ -110,7 +110,7 @@ export const BOARDS = {
         id: 6, x: 175, y: 420, type: 'blue',
         branches: [
           { to: 7, label: '🛣️ Giro Esterno (Sicuro)' },
-          { to: 22, label: '⚡ Scorciatoia (😈 Zio Capodanno!)' }
+          { to: 22, label: '⚡ Scorciatoia (😈 Netanyahu!)' }
         ]
       },
       { id: 7,  x: 135, y: 305, type: 'blue' },

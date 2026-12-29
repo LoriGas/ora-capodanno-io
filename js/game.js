@@ -1,6 +1,6 @@
 import { sfx } from './audio.js?v=23';
-import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=34';
-import { BoardRenderer } from './boardRenderer.js?v=34';
+import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=35';
+import { BoardRenderer } from './boardRenderer.js?v=35';
 import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=33';
 import { NetworkManager } from './network.js?v=27';
 
@@ -1349,11 +1349,11 @@ async function resolveSpaceEffect(player, space, board) {
       break;
     }
     case 'boss': {
-      // ZIO CAPODANNO SPACE (Bowser Space!) — 5 hilarious chaotic disasters!
+      // NETANYAHU SPACE (Bowser Space!) — 5 chaotic events!
       player.redHits = (player.redHits || 0) + 1;
       playSfx('horn', true);
-      triggerBoardFX(player.space, '😈 ZIO CAPODANNO!', '#ff006e');
-      showToast(`😈 ${player.name} finisce da ZIO CAPODANNO!`, true);
+      triggerBoardFX(player.space, '😈 NETANYAHU!', '#ff006e');
+      showToast(`😈 ${player.name} finisce da NETANYAHU!`, true);
       await sleep(950);
 
       const chaos = Math.floor(Math.random() * 5);
@@ -1377,7 +1377,7 @@ async function resolveSpaceEffect(player, space, board) {
         });
         playSfx('bad', true);
         triggerBoardFX(player.space, '🍾 TASSA -5 🪙!', '#ff3b5c');
-        showToast(`😈 TASSA SPUMANTE! Tutti pagano -5 🪙 a Zio Capodanno!`, true);
+        showToast(`😈 TASSA SPUMANTE! Tutti pagano -5 🪙 a Netanyahu!`, true);
       } else if (chaos === 2) {
         // MISCHIA TOTALE DELLE POSIZIONI!
         const positions = state.players.map((p) => p.space);
@@ -1387,33 +1387,33 @@ async function resolveSpaceEffect(player, space, board) {
           triggerBoardFX(p.space, '🌪️ MESCOLATO!', '#c77dff');
         });
         playSfx('horn', true);
-        showToast(`😈 CAOS TOTALE! Zio Capodanno mescola le posizioni di TUTTI! 🌪️`, true);
+        showToast(`😈 CAOS TOTALE! Netanyahu mescola le posizioni di TUTTI! 🌪️`, true);
       } else if (chaos === 3) {
         // FUGA DELLA STELLA!
         const choices = board.starCandidates.filter((idx) => idx !== state.starSpace);
         state.starSpace = choices[Math.floor(Math.random() * choices.length)];
         playSfx('bad', true);
         triggerBoardFX(state.starSpace, '⭐ SCAPPATA QUI!', '#ffd60a');
-        showToast(`😈 FUGA DELLA STELLA! Zio Capodanno sposta la Stella dall'altra parte!`, true);
+        showToast(`😈 FUGA DELLA STELLA! Netanyahu sposta la Stella dall'altra parte!`, true);
       } else {
-        // BOMBA PERSONALE (-7 o +10 per pietà se hai 0!)
+        // PENALITÀ PERSONALE (-7 o +10 per pietà se hai 0!)
         if (player.shield) {
           player.shield = false;
           playSfx('star', true);
           triggerBoardFX(player.space, '🛡️ PARATO!', '#4cd4ff');
-          showToast(`🛡️ Lo Scudo salva ${player.name} dalla furia di Zio Capodanno!`, true);
+          showToast(`🛡️ Lo Scudo salva ${player.name} dalla furia di Netanyahu!`, true);
         } else if (player.coins === 0) {
           player.coins += 10;
           player.totalCoinsEarned += 10;
           playSfx('star', true);
           triggerBoardFX(player.space, '😈 +10 PIETÀ!', '#ffd60a');
-          showToast(`😈 Zio Capodanno ha pietà di ${player.name} (0 🪙) e gli regala +10 🪙!`, true);
+          showToast(`😈 Netanyahu ha pietà di ${player.name} (0 🪙) e gli regala +10 🪙!`, true);
         } else {
           const lost = Math.min(7, player.coins);
           player.coins -= lost;
           playSfx('boom', true);
           triggerBoardFX(player.space, `😈 -${lost} 🪙!`, '#ff006e');
-          showToast(`😈 Zio Capodanno confisca -${lost} 🪙 a ${player.name}!`, true);
+          showToast(`😈 Netanyahu confisca -${lost} 🪙 a ${player.name}!`, true);
         }
       }
       syncAll();
