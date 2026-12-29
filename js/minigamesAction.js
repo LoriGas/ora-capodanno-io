@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sfx } from './audio.js';
 import {
+  animateFighter3D,
   buildCar3D,
   buildFighter3D,
   collideBoxWall,
@@ -478,6 +479,7 @@ export function startRedLight3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, 0, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), false, ts, 1.0);
       f.mesh.rotation.y = Math.PI;
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, true);
       if (f.isMe) onScore(Math.round(f.score));
@@ -752,6 +754,7 @@ export function startFallGauntlet3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), f.y > 0.1, ts, 1.0);
       f.mesh.rotation.y = Math.PI;
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, true);
       if (f.isMe) onScore(Math.round(f.score));
@@ -1037,6 +1040,7 @@ export function startShockDrop3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), f.y > 0.1 || !f.alive, ts, 1.0);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, f.alive);
       if (f.isMe) { onScore(Math.round(f.score)); setSpectator(!f.alive); gamepad.setVisible(f.alive); myShadow.visible = f.alive; myShadow.position.set(f.x, 0.03, f.z); }
     }
@@ -1320,6 +1324,7 @@ export function startSnowball3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, 0, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), false, ts, 1.0);
       f.mesh.rotation.y = Math.atan2(f.dirX, f.dirZ);
       const sh = f.mesh.getObjectByName('shield');
       if (sh) sh.visible = f.shieldHits > 0;
@@ -1589,6 +1594,7 @@ export function startTreasureBrawl3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, 0, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), false, ts, 1.0);
       if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, true);
       if (f.isMe) onScore(Math.round(f.score));
@@ -1859,6 +1865,7 @@ export function startTiltPlatform3D(arenaEl, cfg) {
     const worldTmp = new THREE.Vector3();
     for (const f of fighters) {
       f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), !f.alive, ts, 1.0);
       if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
       f.mesh.getWorldPosition(worldTmp);
       updateLabel(f.id, f.name, f.isMe, worldTmp, f.alive);
@@ -1880,94 +1887,156 @@ export function startTiltPlatform3D(arenaEl, cfg) {
 }
 
 // ============================================================
-// 16. CALCIO CAOS 3D — 4 Neon Goals + 2 Giant Balls (Normal + Golden) + Power Kick!
+// 16. CALCIO CAOS 3D — Full 3D Neon Stadium + 4 Netted Goals + Smart Striker AI + Power Shot!
 // ============================================================
 export function startSoccerChaos3D(arenaEl, cfg) {
   const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
-  const { scene, camera, tickCountdown, showBanner, setHudPill, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x0a1628, fogDensity: 0.011, fov: 54 });
+  const { scene, camera, tickCountdown, showBanner, setHudPill, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x071326, fogDensity: 0.009, fov: 53 });
   const fx = new Particles3D(scene);
 
   const s = getArenaScale(roster.length);
-  const halfW = 9.5 * s;
-  const halfD = 8.2 * s;
-  const goalHalf = 2.6;
+  const halfW = 9.6 * s;
+  const halfD = 8.0 * s;
+  const goalHalf = 2.75;
+  const goalDepth = 1.65;
 
-  camera.position.set(0, 17.5 * s, 13.5 * s);
-  camera.lookAt(0, 0, 0.5);
+  camera.position.set(0, 18.2 * s, 14.2 * s);
+  camera.lookAt(0, 0, 0.4);
 
+  // Stadium pitch with striped grass
   const pitch = new THREE.Mesh(
-    new THREE.BoxGeometry(halfW * 2, 0.8, halfD * 2),
-    new THREE.MeshStandardMaterial({ map: getCheckerTexture('#1c8c4c', '#15733e', 6), roughness: 0.55 })
+    new THREE.BoxGeometry(halfW * 2 + 1.2, 0.8, halfD * 2 + 1.2),
+    new THREE.MeshStandardMaterial({ map: getCheckerTexture('#1d9a54', '#167d43', 8), roughness: 0.55 })
   );
   pitch.position.y = -0.4;
   pitch.receiveShadow = true;
   scene.add(pitch);
 
-  const centerCircle = new THREE.Mesh(
-    new THREE.RingGeometry(2.0, 2.22, 32),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
-  );
+  // Crisp white stadium markings (center circle, cross lines, outer perimeter)
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+  const centerCircle = new THREE.Mesh(new THREE.RingGeometry(2.05, 2.25, 36), lineMat);
   centerCircle.rotation.x = -Math.PI / 2;
   centerCircle.position.y = 0.03;
-  scene.add(centerCircle);
+  const midLineX = new THREE.Mesh(new THREE.PlaneGeometry(halfW * 2, 0.16), lineMat);
+  midLineX.rotation.x = -Math.PI / 2; midLineX.position.y = 0.025;
+  const midLineZ = new THREE.Mesh(new THREE.PlaneGeometry(0.16, halfD * 2), lineMat);
+  midLineZ.rotation.x = -Math.PI / 2; midLineZ.position.y = 0.025;
+  scene.add(centerCircle, midLineX, midLineZ);
 
-  const goalMat = new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa6600, metalness: 0.7, roughness: 0.2 });
-  function addGoalFrame(x, z, rotY) {
+  // Solid 3D Stadium Walls with gaps for the 4 Goals!
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e2952, emissive: 0x0b1230, roughness: 0.35, metalness: 0.4 });
+  const neonTrimMat = new THREE.MeshBasicMaterial({ color: 0x00f5d4 });
+  function addSideWall(x, z, w, d) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.15, d), wallMat);
+    m.position.set(x, 0.57, z);
+    m.castShadow = true;
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.12, d + 0.02), neonTrimMat);
+    trim.position.set(x, 1.16, z);
+    scene.add(m, trim);
+  }
+  const segX = Math.max(1, halfW - goalHalf);
+  const segZ = Math.max(1, halfD - goalHalf);
+  // North & South side walls (left & right of goal mouth)
+  addSideWall(-(goalHalf + segX / 2), -halfD - 0.25, segX, 0.5);
+  addSideWall(goalHalf + segX / 2, -halfD - 0.25, segX, 0.5);
+  addSideWall(-(goalHalf + segX / 2), halfD + 0.25, segX, 0.5);
+  addSideWall(goalHalf + segX / 2, halfD + 0.25, segX, 0.5);
+  // West & East side walls (top & bottom of goal mouth)
+  addSideWall(-halfW - 0.25, -(goalHalf + segZ / 2), 0.5, segZ);
+  addSideWall(-halfW - 0.25, goalHalf + segZ / 2, 0.5, segZ);
+  addSideWall(halfW + 0.25, -(goalHalf + segZ / 2), 0.5, segZ);
+  addSideWall(halfW + 0.25, goalHalf + segZ / 2, 0.5, segZ);
+
+  // 4 Netted Neon Goals (North, South, West, East)
+  const goalTargets = [
+    { x: 0, z: -halfD, rotY: 0 },
+    { x: 0, z: halfD, rotY: Math.PI },
+    { x: -halfW, z: 0, rotY: Math.PI / 2 },
+    { x: halfW, z: 0, rotY: -Math.PI / 2 }
+  ];
+  const goalPosts = [];
+  const goalMat = new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa6600, metalness: 0.75, roughness: 0.2 });
+  const netMat = new THREE.MeshBasicMaterial({ color: 0x00f5d4, wireframe: true, transparent: true, opacity: 0.45 });
+
+  goalTargets.forEach(({ x, z, rotY }) => {
     const g = new THREE.Group();
-    const postGeo = new THREE.CylinderGeometry(0.16, 0.16, 2.2, 10);
-    const p1 = new THREE.Mesh(postGeo, goalMat); p1.position.set(-goalHalf, 1.1, 0);
-    const p2 = new THREE.Mesh(postGeo, goalMat); p2.position.set(goalHalf, 1.1, 0);
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, goalHalf * 2 + 0.3, 10), goalMat);
-    bar.rotation.z = Math.PI / 2; bar.position.set(0, 2.2, 0);
-    const glow = new THREE.Mesh(
-      new THREE.PlaneGeometry(goalHalf * 2, 1.1),
-      new THREE.MeshBasicMaterial({ color: 0x00f5d4, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+    const postGeo = new THREE.CylinderGeometry(0.18, 0.18, 2.35, 12);
+    const p1 = new THREE.Mesh(postGeo, goalMat); p1.position.set(-goalHalf, 1.18, 0);
+    const p2 = new THREE.Mesh(postGeo, goalMat); p2.position.set(goalHalf, 1.18, 0);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, goalHalf * 2 + 0.36, 12), goalMat);
+    bar.rotation.z = Math.PI / 2; bar.position.set(0, 2.35, 0);
+
+    // 3D Net box extending outward behind the goal line
+    const netBox = new THREE.Mesh(new THREE.BoxGeometry(goalHalf * 2, 2.25, goalDepth), netMat);
+    netBox.position.set(0, 1.12, -goalDepth / 2);
+
+    // Glowing goal zone floor inside the net
+    const floorGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(goalHalf * 2, goalDepth),
+      new THREE.MeshBasicMaterial({ color: 0xffd60a, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
     );
-    glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.04, 0.45);
-    g.add(p1, p2, bar, glow);
+    floorGlow.rotation.x = -Math.PI / 2; floorGlow.position.set(0, 0.04, -goalDepth / 2);
+
+    g.add(p1, p2, bar, netBox, floorGlow);
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
     scene.add(g);
+
+    // Register physical goal post world coordinates for CLANK bounces!
+    const cos = Math.cos(rotY), sin = Math.sin(rotY);
+    [-goalHalf, goalHalf].forEach((lx) => {
+      goalPosts.push({ x: x + lx * cos, z: z - lx * sin });
+    });
+  });
+
+  // Helper to create a soccer ball with an owner-color glowing ring underneath!
+  function createBall(kind, pts, r, x, z) {
+    const col = kind === 'gold' ? 0xffd60a : kind === 'fever' ? 0xff006e : 0xffffff;
+    const emi = kind === 'gold' ? 0xaa6600 : kind === 'fever' ? 0xaa0044 : 0x003344;
+    const mesh = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(r, 1),
+      new THREE.MeshStandardMaterial({ color: col, emissive: emi, roughness: 0.2, metalness: kind === 'gold' ? 0.85 : 0.25 })
+    );
+    mesh.castShadow = true;
+    mesh.position.set(x, r, z);
+    scene.add(mesh);
+
+    const ownerRing = new THREE.Mesh(
+      new THREE.RingGeometry(r * 0.85, r * 1.18, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    ownerRing.rotation.x = -Math.PI / 2;
+    ownerRing.position.set(x, 0.05, z);
+    scene.add(ownerRing);
+
+    return { kind, pts, r, x, z, vx: 0, vz: 0, lastTouchId: null, ownerColor: 0xffffff, active: true, mesh, ownerRing };
   }
-  addGoalFrame(0, -halfD, 0);
-  addGoalFrame(0, halfD, Math.PI);
-  addGoalFrame(-halfW, 0, Math.PI / 2);
-  addGoalFrame(halfW, 0, -Math.PI / 2);
 
   const balls = [
-    {
-      kind: 'normal', pts: 10, r: 1.05,
-      x: -2.2, z: 0, vx: 0, vz: 0, lastTouchId: null,
-      mesh: new THREE.Mesh(
-        new THREE.IcosahedronGeometry(1.05, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x003344, roughness: 0.25, metalness: 0.2 })
-      )
-    },
-    {
-      kind: 'gold', pts: 18, r: 0.92,
-      x: 2.2, z: 0, vx: 0, vz: 0, lastTouchId: null,
-      mesh: new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.92, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa6600, roughness: 0.15, metalness: 0.85 })
-      )
-    }
+    createBall('normal', 10, 1.0, -2.5, 0),
+    createBall('gold', 18, 0.88, 2.5, 0),
+    createBall('fever', 15, 0.94, 0, 0)
   ];
-  balls.forEach((b) => { b.mesh.castShadow = true; b.mesh.position.set(b.x, b.r, b.z); scene.add(b.mesh); });
+  balls[2].active = false;
+  balls[2].mesh.visible = false;
+  balls[2].ownerRing.visible = false;
 
   const fighters = roster.map((p, idx) => {
     const a = (idx / roster.length) * Math.PI * 2;
     const isMe = p.id === myPlayerId;
-    const mesh = buildFighter3D(colorToHex(p.color), isMe);
+    const colorHex = colorToHex(p.color);
+    const mesh = buildFighter3D(colorHex, isMe);
     mesh.position.set(Math.cos(a) * (5.2 * s), 0, Math.sin(a) * (4.4 * s));
     scene.add(mesh);
     return {
-      id: p.id, name: p.name, isBot: Boolean(p.isBot), isMe, mesh,
+      id: p.id, name: p.name, colorHex, isBot: Boolean(p.isBot), isMe, mesh,
       x: mesh.position.x, z: mesh.position.z, vx: 0, vz: 0, kickCd: 0, score: 0
     };
   });
 
+  let feverSpawned = false;
   let myInput = { ix: 0, iz: 0, dash: false };
-  let timeLeft = 26;
+  let timeLeft = 28;
   let netAcc = 0;
   let stopped = false;
   let lastTs = performance.now();
@@ -1978,7 +2047,7 @@ export function startSoccerChaos3D(arenaEl, cfg) {
 
   const gamepad = createTouchGamepad(arenaEl, {
     showJoystick: true,
-    actionLabel: '💥 CALCIA!',
+    actionLabel: '💥 TIRA!',
     onInput: (ix, iz) => { myInput.ix = ix; myInput.iz = iz; },
     onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(20); }
   });
@@ -1993,11 +2062,21 @@ export function startSoccerChaos3D(arenaEl, cfg) {
   }
 
   function resetBall(b) {
-    b.x = (Math.random() - 0.5) * 3.5;
-    b.z = (Math.random() - 0.5) * 3.5;
-    b.vx = (Math.random() - 0.5) * 4;
-    b.vz = (Math.random() - 0.5) * 4;
+    b.x = (Math.random() - 0.5) * 2.8;
+    b.z = (Math.random() - 0.5) * 2.8;
+    b.vx = (Math.random() - 0.5) * 3.5;
+    b.vz = (Math.random() - 0.5) * 3.5;
     b.lastTouchId = null;
+    b.ownerColor = 0xffffff;
+  }
+
+  function nearestGoalFor(x, z) {
+    let best = goalTargets[0], bestD = 999;
+    for (const g of goalTargets) {
+      const d = Math.hypot(g.x - x, g.z - z);
+      if (d < bestD) { bestD = d; best = g; }
+    }
+    return best;
   }
 
   function loop(ts) {
@@ -2019,8 +2098,10 @@ export function startSoccerChaos3D(arenaEl, cfg) {
         if (snap) {
           (snap.bl || []).forEach((sb, i) => {
             if (balls[i]) {
+              balls[i].active = Boolean(sb[2]);
               balls[i].x += (sb[0] - balls[i].x) * 0.55;
               balls[i].z += (sb[1] - balls[i].z) * 0.55;
+              balls[i].ownerColor = sb[3] || 0xffffff;
             }
           });
           for (const sf of snap.f || []) {
@@ -2033,6 +2114,18 @@ export function startSoccerChaos3D(arenaEl, cfg) {
           }
         }
       } else {
+        // Final 9 seconds FEVER: spawn the 3rd Neon Pink Bonus Ball!
+        if (!feverSpawned && timeLeft <= 9.5) {
+          feverSpawned = true;
+          balls[2].active = true;
+          resetBall(balls[2]);
+          fx.burst(new THREE.Vector3(0, 1.2, 0), 0xff006e, 26, 12);
+          showBanner('🔥 FEVER! 3° PALLONE +15!', '#ff006e');
+          sfx.horn();
+        }
+
+        const activeBalls = balls.filter((b) => b.active);
+
         for (const f of fighters) {
           if (f.kickCd > 0) f.kickCd -= dt;
           if (f.isMe) gamepad.setActionCooling(f.kickCd > 0);
@@ -2043,78 +2136,152 @@ export function startSoccerChaos3D(arenaEl, cfg) {
             const ri = remoteInputs.get(f.id);
             if (ri) { ix = ri.ix; iz = ri.iz; wantKick = ri.dash; ri.dash = false; }
           } else {
-            const targetBall = Math.hypot(balls[1].x - f.x, balls[1].z - f.z) < Math.hypot(balls[0].x - f.x, balls[0].z - f.z) + 2.5 ? balls[1] : balls[0];
-            const dx = targetBall.x - f.x, dz = targetBall.z - f.z, d = Math.hypot(dx, dz) || 1;
+            // Smart Striker AI: pick highest-value close ball, line up BEHIND it relative to nearest goal, then shoot!
+            let targetBall = activeBalls[0], bestVal = -999;
+            for (const b of activeBalls) {
+              const val = b.pts - Math.hypot(b.x - f.x, b.z - f.z) * 1.4;
+              if (val > bestVal) { bestVal = val; targetBall = b; }
+            }
+            const g = nearestGoalFor(targetBall.x, targetBall.z);
+            const gx = g.x - targetBall.x, gz = g.z - targetBall.z, gd = Math.hypot(gx, gz) || 1;
+            const aimX = targetBall.x - (gx / gd) * 1.35;
+            const aimZ = targetBall.z - (gz / gd) * 1.35;
+            const distToBall = Math.hypot(targetBall.x - f.x, targetBall.z - f.z);
+            const tx = distToBall < 2.2 ? targetBall.x : aimX;
+            const tz = distToBall < 2.2 ? targetBall.z : aimZ;
+            const dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz) || 1;
             ix = (dx / d) * 0.94; iz = (dz / d) * 0.94;
-            if (d < 2.2 && f.kickCd <= 0) wantKick = true;
+            if (distToBall < 2.25 && f.kickCd <= 0) wantKick = true;
           }
 
           f.vx += ix * 30 * dt; f.vz += iz * 30 * dt;
           if (wantKick && f.kickCd <= 0) {
-            f.kickCd = 0.85;
+            f.kickCd = 0.78;
             const len = Math.hypot(ix, iz);
             const dx = len > 0.1 ? ix / len : Math.sin(f.mesh.rotation.y);
             const dz = len > 0.1 ? iz / len : Math.cos(f.mesh.rotation.y);
-            f.vx += dx * 13; f.vz += dz * 13;
-            for (const b of balls) {
+            f.vx += dx * 13.5; f.vz += dz * 13.5;
+            fx.burst(f.mesh.position, f.colorHex, 6, 5);
+            // Power shot on any nearby ball!
+            for (const b of activeBalls) {
               const bd = Math.hypot(b.x - f.x, b.z - f.z);
-              if (bd < b.r + 1.85) {
+              if (bd < b.r + 2.05) {
                 const bx = (b.x - f.x) / (bd || 1), bz = (b.z - f.z) / (bd || 1);
-                b.vx = bx * 21; b.vz = bz * 21;
+                // Blend player's aim with ball vector for crisp shooting!
+                const sx = bx * 0.65 + dx * 0.35, sz = bz * 0.65 + dz * 0.35;
+                const sl = Math.hypot(sx, sz) || 1;
+                b.vx = (sx / sl) * 23.5; b.vz = (sz / sl) * 23.5;
                 b.lastTouchId = f.id;
-                fx.burst(b.mesh.position, b.kind === 'gold' ? 0xffd60a : 0x00f5d4, 16, 10);
+                b.ownerColor = f.colorHex;
+                fx.burst(b.mesh.position, f.colorHex, 18, 11);
                 if (f.isMe) { triggerShake(0.28); sfx.boom(); sfx.vibrate(22); }
               }
             }
           }
 
           f.vx *= Math.pow(0.09, dt); f.vz *= Math.pow(0.09, dt);
-          f.x = Math.max(-halfW + 0.65, Math.min(halfW - 0.65, f.x + f.vx * dt));
-          f.z = Math.max(-halfD + 0.65, Math.min(halfD - 0.65, f.z + f.vz * dt));
+          f.x = Math.max(-halfW + 0.68, Math.min(halfW - 0.68, f.x + f.vx * dt));
+          f.z = Math.max(-halfD + 0.68, Math.min(halfD - 0.68, f.z + f.vz * dt));
 
-          for (const b of balls) {
+          // Smooth dribble & contact with balls
+          for (const b of activeBalls) {
             const dx = b.x - f.x, dz = b.z - f.z, d = Math.hypot(dx, dz);
             const minD = b.r + 0.72;
             if (d < minD && d > 0.001) {
               const nx = dx / d, nz = dz / d;
               b.x += nx * (minD - d); b.z += nz * (minD - d);
-              b.vx += nx * 11 + f.vx * 0.5;
-              b.vz += nz * 11 + f.vz * 0.5;
+              b.vx = b.vx * 0.45 + nx * 10.5 + f.vx * 0.65;
+              b.vz = b.vz * 0.45 + nz * 10.5 + f.vz * 0.65;
               b.lastTouchId = f.id;
+              b.ownerColor = f.colorHex;
               if (f.isMe) sfx.click();
             }
           }
         }
 
-        for (const b of balls) {
-          b.x += b.vx * dt; b.z += b.vz * dt;
-          b.vx *= Math.pow(0.32, dt); b.vz *= Math.pow(0.32, dt);
+        // PvP Shoulder Tackles between players!
+        for (let i = 0; i < fighters.length; i++) {
+          for (let j = i + 1; j < fighters.length; j++) {
+            const a = fighters[i], b = fighters[j];
+            const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+            if (d < 1.38 && d > 0.001) {
+              const nx = dx / d, nz = dz / d, ov = 1.38 - d;
+              a.x -= nx * ov * 0.5; a.z -= nz * ov * 0.5;
+              b.x += nx * ov * 0.5; b.z += nz * ov * 0.5;
+              a.vx -= nx * 7.5; a.vz -= nz * 7.5;
+              b.vx += nx * 7.5; b.vz += nz * 7.5;
+            }
+          }
+        }
 
-          const inGoalX = Math.abs(b.x) < goalHalf;
-          const inGoalZ = Math.abs(b.z) < goalHalf;
+        // Ball-vs-Ball elastic collisions
+        for (let i = 0; i < activeBalls.length; i++) {
+          for (let j = i + 1; j < activeBalls.length; j++) {
+            const a = activeBalls[i], b = activeBalls[j];
+            const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+            const minD = a.r + b.r;
+            if (d < minD && d > 0.001) {
+              const nx = dx / d, nz = dz / d, ov = minD - d;
+              a.x -= nx * ov * 0.5; a.z -= nz * ov * 0.5;
+              b.x += nx * ov * 0.5; b.z += nz * ov * 0.5;
+              a.vx -= nx * 7; a.vz -= nz * 7;
+              b.vx += nx * 7; b.vz += nz * 7;
+            }
+          }
+        }
+
+        // Update balls, check Goal Posts (CLANK!) and true Goal Line crossings!
+        for (const b of activeBalls) {
+          b.x += b.vx * dt; b.z += b.vz * dt;
+          b.vx *= Math.pow(0.42, dt); b.vz *= Math.pow(0.42, dt);
+
+          // Bounce off the 8 physical goal posts!
+          for (const gp of goalPosts) {
+            const dx = b.x - gp.x, dz = b.z - gp.z, d = Math.hypot(dx, dz);
+            const minD = b.r + 0.22;
+            if (d < minD && d > 0.001) {
+              const nx = dx / d, nz = dz / d;
+              b.x = gp.x + nx * minD; b.z = gp.z + nz * minD;
+              const vn = b.vx * nx + b.vz * nz;
+              if (vn < 0) { b.vx -= 1.85 * vn * nx; b.vz -= 1.85 * vn * nz; }
+              fx.burst(new THREE.Vector3(gp.x, 1.0, gp.z), 0xffd60a, 8, 6);
+              sfx.click();
+            }
+          }
+
+          const inMouthX = Math.abs(b.x) < goalHalf - 0.15;
+          const inMouthZ = Math.abs(b.z) < goalHalf - 0.15;
           let scored = false;
 
-          if (b.z < -halfD + b.r * 0.4 && inGoalX) scored = true;
-          else if (b.z > halfD - b.r * 0.4 && inGoalX) scored = true;
-          else if (b.x < -halfW + b.r * 0.4 && inGoalZ) scored = true;
-          else if (b.x > halfW - b.r * 0.4 && inGoalZ) scored = true;
+          if (inMouthX && (b.z < -halfD - b.r * 0.35 || b.z > halfD + b.r * 0.35)) scored = true;
+          else if (inMouthZ && (b.x < -halfW - b.r * 0.35 || b.x > halfW + b.r * 0.35)) scored = true;
 
           if (scored) {
             const scorer = fighters.find((f) => f.id === b.lastTouchId);
             if (scorer) {
               scorer.score += b.pts;
-              showBanner(b.kind === 'gold' ? `⚽🌟 SUPER GOL ${scorer.name} +${b.pts}!` : `⚽ GOOOL ${scorer.name} +${b.pts}!`, b.kind === 'gold' ? '#ffd60a' : '#00f5d4');
+              showBanner(
+                b.kind === 'gold' ? `⚽🌟 SUPER GOL ${scorer.name} +${b.pts}!` : `⚽ GOOOL ${scorer.name} +${b.pts}!`,
+                b.kind === 'gold' ? '#ffd60a' : '#00f5d4'
+              );
             } else {
-              showBanner('⚽ AUTOGOL CAOS!', '#ff006e');
+              showBanner('⚽ GOL CAOS!', '#ff006e');
             }
-            fx.burst(b.mesh.position, b.kind === 'gold' ? 0xffd60a : 0x00f5d4, 30, 14);
-            triggerShake(0.45);
+            fx.burst(b.mesh.position, b.ownerColor || 0xffd60a, 34, 15);
+            triggerShake(0.48);
             sfx.fanfare();
-            if (scorer && scorer.isMe) sfx.vibrate([30, 30, 60]);
+            if (scorer && scorer.isMe) sfx.vibrate([30, 30, 65]);
             resetBall(b);
           } else {
-            if (Math.abs(b.x) > halfW - b.r) { b.x = Math.sign(b.x) * (halfW - b.r); b.vx *= -0.82; }
-            if (Math.abs(b.z) > halfD - b.r) { b.z = Math.sign(b.z) * (halfD - b.r); b.vz *= -0.82; }
+            // Bounce off solid stadium walls (outside the goal mouths!)
+            if (!inMouthZ && Math.abs(b.x) > halfW - b.r) {
+              b.x = Math.sign(b.x) * (halfW - b.r);
+              b.vx *= -0.84;
+            }
+            if (!inMouthX && Math.abs(b.z) > halfD - b.r) {
+              b.z = Math.sign(b.z) * (halfD - b.r);
+              b.vz *= -0.84;
+            }
           }
         }
 
@@ -2122,7 +2289,7 @@ export function startSoccerChaos3D(arenaEl, cfg) {
         if (netAcc >= 0.055) {
           netAcc = 0;
           onBroadcastSnap({
-            bl: balls.map((b) => [b.x, b.z]),
+            bl: balls.map((b) => [b.x, b.z, b.active ? 1 : 0, b.ownerColor]),
             f: fighters.map((f) => ({ id: f.id, x: f.x, z: f.z, s: f.score }))
           });
         }
@@ -2130,9 +2297,14 @@ export function startSoccerChaos3D(arenaEl, cfg) {
     }
 
     for (const b of balls) {
+      b.mesh.visible = b.active;
+      b.ownerRing.visible = b.active;
+      if (!b.active) continue;
       b.mesh.position.set(b.x, b.r, b.z);
-      b.mesh.rotation.x += b.vz * dt * 0.7;
-      b.mesh.rotation.z -= b.vx * dt * 0.7;
+      b.mesh.rotation.x += b.vz * dt * 0.75;
+      b.mesh.rotation.z -= b.vx * dt * 0.75;
+      b.ownerRing.position.set(b.x, 0.05, b.z);
+      b.ownerRing.material.color.setHex(b.ownerColor || 0xffffff);
     }
 
     const top = [...fighters].sort((a, b) => b.score - a.score)[0];
@@ -2140,6 +2312,7 @@ export function startSoccerChaos3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, 0, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), false, ts, 1.0);
       if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, true);
       if (f.isMe) onScore(Math.round(f.score));

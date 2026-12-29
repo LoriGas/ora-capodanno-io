@@ -134,8 +134,8 @@ export const MINIGAMES = [
     id: 'soccer_chaos_3d',
     title: 'Calcio Caos 3D',
     icon: '⚽',
-    duration: 26,
-    desc: '4 porte neon e 2 palloni giganti (uno d\'ORO da +18 pt)! Premi 💥 CALCIA! per sparare sassate e fare GOOOL!'
+    duration: 28,
+    desc: 'Stadio 3D completo con 4 porte con rete, pallone d\'ORO (+18) e 3° pallone FEVER! Premi 💥 TIRA! per fare GOOOL!'
   },
   {
     id: 'book_squirm_3d',

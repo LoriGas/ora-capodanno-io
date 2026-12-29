@@ -499,6 +499,15 @@ export function buildFighter3D(colorHex, isMe = false) {
   body.castShadow = true;
   g.add(body);
 
+  // Soft ground shadow disc under every character for crisp 3D depth perception
+  const shadowBlob = new THREE.Mesh(
+    new THREE.CircleGeometry(0.74, 18),
+    new THREE.MeshBasicMaterial({ color: 0x05010c, transparent: true, opacity: 0.36, depthWrite: false })
+  );
+  shadowBlob.rotation.x = -Math.PI / 2;
+  shadowBlob.position.y = 0.025;
+  g.add(shadowBlob);
+
   const eyeW = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1 });
   const eyeB = new THREE.MeshStandardMaterial({ color: 0x090314, roughness: 0.1 });
   const cheekMat = new THREE.MeshBasicMaterial({ color: 0xff6b9d });

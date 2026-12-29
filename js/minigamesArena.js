@@ -636,6 +636,7 @@ export function startCrown3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, 0, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), false, ts, 1.0);
       if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, true);
       if (f.isMe) {
@@ -917,6 +918,7 @@ export function startHotPotato3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), f.y > 0.1 || !f.alive, ts, 1.0);
       if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, f.alive);
       if (f.isMe) {
@@ -1172,6 +1174,7 @@ export function startHexFall3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), Math.abs(f.vy) > 0.4 || !f.alive, ts, 1.0);
       if (Math.hypot(f.vx, f.vz) > 0.2) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, f.alive);
       if (f.isMe) {
@@ -1471,6 +1474,7 @@ export function startGoldRush3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, 0, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), false, ts, 1.0);
       if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, true);
       if (f.isMe) onScore(Math.round(f.score));
@@ -1771,6 +1775,7 @@ export function startJumpClub3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), f.y > 0.1 || !f.alive, ts, 1.0);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, f.alive);
       if (f.isMe) {
         onScore(Math.round(f.score));
@@ -2336,6 +2341,7 @@ export function startPaintWar3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, 0, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), false, ts, 1.0);
       if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, true);
       if (f.isMe) onScore(Math.round(f.score));
