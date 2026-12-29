@@ -18,6 +18,11 @@ import {
   startTiltPlatform3D,
   startTreasureBrawl3D
 } from './minigamesAction.js';
+import {
+  startBombKick3D,
+  startBookSquirm3D,
+  startPushyPenguins3D
+} from './minigamesParty.js';
 
 export const MINIGAMES = [
   {
@@ -131,6 +136,27 @@ export const MINIGAMES = [
     icon: '⚽',
     duration: 26,
     desc: '4 porte neon e 2 palloni giganti (uno d\'ORO da +18 pt)! Premi 💥 CALCIA! per sparare sassate e fare GOOOL!'
+  },
+  {
+    id: 'book_squirm_3d',
+    title: 'Pagine Schiacciatutto 3D',
+    icon: '📚',
+    duration: 28,
+    desc: 'Stile Mario Party Booksquirm! Corri nei buchi luminosi prima che la pagina gigante ti schiacci e spintona via i rivali!'
+  },
+  {
+    id: 'pushy_penguins_3d',
+    title: 'Pinguini Valanga 3D',
+    icon: '🐧',
+    duration: 26,
+    desc: 'Stile Mario Party Pushy Penguins! Infilati tra le ondate di pinguini 3D e Pinguini Reali giganti sul ghiaccio!'
+  },
+  {
+    id: 'bomb_kick_3d',
+    title: 'Calcia-Bombe 3D',
+    icon: '💣',
+    duration: 26,
+    desc: 'Bob-ombe camminanti ti inseguono sull\'isola! Premi 💥 CALCIA! per spararle contro gli amici prima del BOOM!'
   }
 ];
 
@@ -208,7 +234,10 @@ export function runPvPMinigame(mgId, arenaEl, config) {
     treasure_brawl_3d: startTreasureBrawl3D,
     tilt_platform_3d: startTiltPlatform3D,
     paint_war_3d: startPaintWar3D,
-    soccer_chaos_3d: startSoccerChaos3D
+    soccer_chaos_3d: startSoccerChaos3D,
+    book_squirm_3d: startBookSquirm3D,
+    pushy_penguins_3d: startPushyPenguins3D,
+    bomb_kick_3d: startBombKick3D
   };
 
   const startFn = runners[mgId] || startBumper3D;

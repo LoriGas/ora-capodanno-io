@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sfx } from './audio.js';
 import {
+  animateFighter3D,
   buildFighter3D,
   collideBoxWall,
   collideCirclePillar,
@@ -350,15 +351,13 @@ export function startBumper3D(arenaEl, cfg) {
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, f.y, f.z);
-      f.mesh.scale.setScalar(f.giant > 0 ? 1.55 : 1.0);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), f.y > 0.1 || !f.alive, ts, f.giant > 0 ? 1.55 : 1.0);
       if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, f.alive);
       if (f.isMe) {
         onScore(Math.round(f.score));
         setSpectator(!f.alive);
         gamepad.setVisible(f.alive);
-        const arrow = f.mesh.getObjectByName('meArrow');
-        if (arrow) arrow.position.y = 2.45 + Math.sin(ts * 0.008) * 0.2;
       }
     }
 
@@ -1862,6 +1861,21 @@ export function startColorMatch3D(arenaEl, cfg) {
   let phase = 'choose';
   let safeIdx = Math.floor(Math.random() * 6);
   bonusPadIdx = (safeIdx + 3) % 6;
+
+  // Classic Mario Party Hexagon Heat Center Flagpole showing the safe color in 3D!
+  const flagGroup = new THREE.Group();
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.18, 4.4, 10),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.7, roughness: 0.2 })
+  );
+  pole.position.y = 2.2;
+  const flagMat = new THREE.MeshStandardMaterial({ color: pads[safeIdx].col, emissive: pads[safeIdx].col, emissiveIntensity: 0.45, roughness: 0.2 });
+  const flagCloth = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.25, 0.14), flagMat);
+  flagCloth.position.set(1.08, 3.65, 0);
+  const flagOrb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa7700 }));
+  flagOrb.position.y = 4.45;
+  flagGroup.add(pole, flagCloth, flagOrb);
+  scene.add(flagGroup);
   let phaseTimer = 3.2;
   let roundNum = 1;
   let myInput = { ix: 0, iz: 0, dash: false };
@@ -2036,8 +2050,15 @@ export function startColorMatch3D(arenaEl, cfg) {
       p.mesh.position.y += (targetY - p.mesh.position.y) * Math.min(1, dt * 11);
     });
 
+    // Update Mario Party 3D Center Flagpole
+    flagMat.color.setHex(sp.col);
+    flagMat.emissive.setHex(sp.col);
+    flagGroup.rotation.y = Math.sin(ts * 0.005) * 0.35;
+    flagGroup.position.y = phase === 'drop' ? -0.35 : Math.sin(ts * 0.009) * 0.18;
+
     for (const f of fighters) {
       f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), !f.alive, ts, 1.0);
       if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
       updateLabel(f.id, f.name, f.isMe, f.mesh.position, f.alive);
       if (f.isMe) {

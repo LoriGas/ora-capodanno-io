@@ -12,7 +12,7 @@ Un gioco party multiplayer ignorante e spumeggiante in stile **Mario Party**, pr
   - 🏝️ **Isola Prosecco** — percorso esteso con colpi di scena!
 - **🔥 Ultimi 2 Turni FEVER & Spallate sul Tabellone**: negli ultimi 2 turni le Stelle scendono a `15 🪙`, Blu `+6 🪙`, Rosse `-6 🪙`, atterrare su un rivale innesca una **Spallata ruba-monete**, e sulla casella Duello `⚔️` scegli tu chi derubare!
 - **🎒 5 Oggetti Speciali**: Dado Doppio, Fungo Turbo, Scudo Party, Calamita Monete e Teletrasporto Stella.
-- **🎮 16 Minigiochi 3D PvP Tutti-Contro-Tutti (WebGL / Three.js)** — ispirati a **Mario Party** e **Fall Guys**, con joystick touch a schermo, supporto verticale & orizzontale, arene che si espandono dinamicamente e fino a 12 giocatori insieme:
+- **🎮 19 Minigiochi 3D PvP Tutti-Contro-Tutti (WebGL / Three.js)** — ispirati a **Mario Party** e **Fall Guys**, con animazioni squash-and-stretch dei personaggi, joystick touch a schermo, supporto verticale & orizzontale, arene che si espandono dinamicamente e fino a 12 giocatori insieme:
   1. **Autoscontro 3D** 💥 — respingenti da flipper, Power-Up Gigante & Turbo, piattaforma che si restringe!
   2. **Ruba la Corona 3D** 👑 — muri di copertura, 2 portali teletrasporto e serie x3!
   3. **Patata Bollente 3D** 💣 — pilastri, molle di salto e bonus BRIVIDO (+10) all'ultimo secondo!
@@ -29,6 +29,9 @@ Un gioco party multiplayer ignorante e spumeggiante in stile **Mario Party**, pr
   14. **Tavola Ballerina 3D** 🌪️ — tavola che si inclina sul peso reale dei giocatori, sfere spinate e stelle sui bordi!
   15. **Vernicia Tutto 3D** 🎨 — *Turf War* su griglia 3D con Bomba Vernice 3x3 e Mega Secchio a croce!
   16. **Calcio Caos 3D** ⚽ — 4 porte neon, 2 palloni giganti (uno d'ORO da +18 pt) e super calcio!
+  17. **Pagine Schiacciatutto 3D** 📚 — *Mario Party Booksquirm*: corri nei buchi luminosi prima che la pagina gigante ti schiacci!
+  18. **Pinguini Valanga 3D** 🐧 — *Mario Party Pushy Penguins*: schiva le ondate di pinguini 3D e Pinguini Reali sul ghiaccio!
+  19. **Calcia-Bombe 3D** 💣 — Bob-ombe camminanti 3D: calcia le bombe contro gli avversari prima del BOOM!
 - **🏆 Stelle Bonus & Podio Finale**: Stella Riccone e Stella Minigiochi con coriandoli.
 
 ## 🚀 Come pubblicarlo su GitHub Pages (in 1 minuto)

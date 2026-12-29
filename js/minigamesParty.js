@@ -1,0 +1,984 @@
+// ============================================================
+// ORA CAPODANNO IO — Classic Mario Party 3D PvP Minigames (17–19)
+// 17. Booksquirm (Pagine Schiacciatutto 3D)
+// 18. Pushy Penguins (Pinguini Valanga 3D)
+// 19. Bob-omb Kick Arena (Calcia-Bombe 3D)
+// ============================================================
+import * as THREE from 'three';
+import { sfx } from './audio.js';
+import {
+  animateFighter3D,
+  buildFighter3D,
+  colorToHex,
+  createScene3D,
+  createTouchGamepad,
+  getArenaScale,
+  getCheckerTexture,
+  Particles3D
+} from './minigamesCore.js';
+
+// ============================================================
+// 17. PAGINE SCHIACCIATUTTO 3D — Mario Party Booksquirm!
+// Giant 3D book page slams down with safe glowing cutouts that shrink each page!
+// ============================================================
+export function startBookSquirm3D(arenaEl, cfg) {
+  const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
+  const { scene, camera, tickCountdown, showBanner, setHudPill, setSpectator, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x1a0b2e, fogDensity: 0.011, fov: 53 });
+  const fx = new Particles3D(scene);
+
+  const s = getArenaScale(roster.length);
+  const halfW = 8.4 * s;
+  const halfD = 6.6 * s;
+
+  camera.position.set(0, 17.5 * s, 13.5 * s);
+  camera.lookAt(0, 0, 0.6);
+
+  // Open giant book base
+  const bookFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(halfW * 2, 0.9, halfD * 2),
+    new THREE.MeshStandardMaterial({ map: getCheckerTexture('#fff6d6', '#f2e2b6', 6), roughness: 0.55 })
+  );
+  bookFloor.position.y = -0.45;
+  bookFloor.receiveShadow = true;
+  scene.add(bookFloor);
+
+  const bookCover = new THREE.Mesh(
+    new THREE.BoxGeometry(halfW * 2 + 1.1, 0.7, halfD * 2 + 1.1),
+    new THREE.MeshStandardMaterial({ color: 0x8b1e3f, roughness: 0.4, metalness: 0.2 })
+  );
+  bookCover.position.y = -0.75;
+  scene.add(bookCover);
+
+  // Giant falling translucent red-gold page slab
+  const pageSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(halfW * 2, 0.5, halfD * 2),
+    new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0x442200, transparent: true, opacity: 0.72, roughness: 0.35 })
+  );
+  pageSlab.position.set(0, 12, 0);
+  scene.add(pageSlab);
+
+  // 2–3 glowing safe cutout zones on the floor
+  const holeCount = roster.length >= 7 ? 3 : 2;
+  const holes = [];
+  for (let i = 0; i < holeCount; i++) {
+    const ring = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.0, 1.0, 0.08, 28),
+      new THREE.MeshBasicMaterial({ color: 0x00f5d4, transparent: true, opacity: 0.68 })
+    );
+    ring.position.y = 0.04;
+    const border = new THREE.Mesh(
+      new THREE.TorusGeometry(1.0, 0.1, 10, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    border.rotation.x = Math.PI / 2;
+    border.position.y = 0.1;
+    const grp = new THREE.Group();
+    grp.add(ring, border);
+    scene.add(grp);
+    holes.push({ x: 0, z: 0, r: 2.3, grp });
+  }
+
+  // Risky Bonus Star (+12) that spawns outside holes during warning!
+  const bonusStar = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.72),
+    new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa7700, metalness: 0.85, roughness: 0.15 })
+  );
+  scene.add(bonusStar);
+  let starX = 0, starZ = 0, starActive = false;
+
+  const fighters = roster.map((p, idx) => {
+    const a = (idx / roster.length) * Math.PI * 2;
+    const isMe = p.id === myPlayerId;
+    const mesh = buildFighter3D(colorToHex(p.color), isMe);
+    mesh.position.set(Math.cos(a) * (3.5 * s), 0, Math.sin(a) * (2.6 * s));
+    scene.add(mesh);
+    return {
+      id: p.id, name: p.name, isBot: Boolean(p.isBot), isMe, mesh,
+      x: mesh.position.x, y: 0, z: mesh.position.z, vx: 0, vz: 0, dashCd: 0, alive: true, squashed: 0, score: 0
+    };
+  });
+
+  let pageNum = 0;
+  let phase = 'warn'; // 'warn' -> 'slam' -> 'reset'
+  let phaseTimer = 2.8;
+  let pageY = 12;
+
+  function setupNextPage() {
+    pageNum++;
+    const baseR = Math.max(1.55, 2.55 - (pageNum - 1) * 0.15);
+    holes.forEach((h, i) => {
+      const segW = (halfW * 1.55) / holeCount;
+      const cx = -halfW * 0.78 + segW * (i + 0.5) + (Math.random() - 0.5) * 1.8;
+      const cz = (Math.random() - 0.5) * (halfD * 1.35);
+      h.x = Math.max(-halfW + baseR + 0.4, Math.min(halfW - baseR - 0.4, cx));
+      h.z = Math.max(-halfD + baseR + 0.4, Math.min(halfD - baseR - 0.4, cz));
+      h.r = baseR;
+      h.grp.position.set(h.x, 0, h.z);
+      h.grp.scale.set(h.r, 1, h.r);
+    });
+    starActive = pageNum >= 2;
+    starX = (Math.random() - 0.5) * (halfW * 1.4);
+    starZ = (Math.random() - 0.5) * (halfD * 1.2);
+    phase = 'warn';
+    phaseTimer = Math.max(1.55, 2.85 - (pageNum - 1) * 0.18);
+    pageY = 12;
+  }
+  setupNextPage();
+
+  let myInput = { ix: 0, iz: 0, dash: false };
+  let timeLeft = 28;
+  let netAcc = 0;
+  let stopped = false;
+  let lastTs = performance.now();
+  let rafId = null;
+
+  onScore(0);
+  onTimer(timeLeft);
+
+  const gamepad = createTouchGamepad(arenaEl, {
+    showJoystick: true,
+    actionLabel: '💥 SPINTONA!',
+    onInput: (ix, iz) => { myInput.ix = ix; myInput.iz = iz; },
+    onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(18); }
+  });
+
+  function cleanup() { stopped = true; cancelAnimationFrame(rafId); gamepad.destroy(); dispose(); }
+  function finishGame() {
+    cleanup();
+    const map = {};
+    fighters.forEach((f) => { map[f.id] = Math.round(f.score); });
+    const me = fighters.find((f) => f.id === myPlayerId);
+    onFinish(me ? Math.round(me.score) : 0, map);
+  }
+
+  function loop(ts) {
+    if (stopped) return;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    const counting = tickCountdown(dt);
+    if (counting) myInput.dash = false;
+
+    if (!counting && !isFinishing()) {
+      timeLeft = Math.max(0, timeLeft - dt);
+      onTimer(Math.ceil(timeLeft));
+
+      if (!isAuthority) {
+        netAcc += dt;
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        const snap = getSnapshot();
+        if (snap) {
+          pageNum = snap.pn ?? pageNum; phase = snap.ph ?? phase; phaseTimer = snap.pt ?? phaseTimer; pageY = snap.py ?? pageY;
+          starActive = Boolean(snap.sa); starX = snap.sx || 0; starZ = snap.sz || 0;
+          (snap.hl || []).forEach((sh, i) => {
+            if (holes[i]) {
+              holes[i].x = sh[0]; holes[i].z = sh[1]; holes[i].r = sh[2];
+              holes[i].grp.position.set(sh[0], 0, sh[1]);
+              holes[i].grp.scale.set(sh[2], 1, sh[2]);
+            }
+          });
+          for (const sf of snap.f || []) {
+            const f = fighters.find((x) => x.id === sf.id);
+            if (f) {
+              const nx = f.x + (sf.x - f.x) * 0.5, nz = f.z + (sf.z - f.z) * 0.5;
+              f.vx = (nx - f.x) / Math.max(0.016, dt); f.vz = (nz - f.z) / Math.max(0.016, dt);
+              f.x = nx; f.z = nz; f.alive = sf.a; f.score = sf.s;
+            }
+          }
+        }
+      } else {
+        phaseTimer -= dt;
+        if (phase === 'warn') {
+          pageY = Math.max(2.6, 2.6 + (phaseTimer / 2.6) * 9.4);
+          if (phaseTimer <= 0) {
+            phase = 'slam';
+            phaseTimer = 0.85;
+            pageY = 0.35;
+            starActive = false;
+            triggerShake(0.55);
+            sfx.boom();
+            for (const f of fighters) {
+              if (!f.alive) continue;
+              const safe = holes.some((h) => Math.hypot(f.x - h.x, f.z - h.z) <= h.r - 0.15);
+              if (safe) {
+                f.score += 10;
+                if (f.isMe) { showBanner(`📚 PAGINA ${pageNum} SALVO! +10`, '#00f5d4'); sfx.star(); }
+              } else {
+                f.alive = false;
+                f.squashed = 1;
+                fx.burst(f.mesh.position, 0xff006e, 20, 10);
+                showBanner(`💥 ${f.name} SCHIACCIATO!`, '#ff006e');
+                if (f.isMe) sfx.vibrate(70);
+              }
+            }
+          }
+        } else if (phase === 'slam') {
+          pageY = 0.35;
+          if (phaseTimer <= 0) setupNextPage();
+        }
+
+        for (const f of fighters) {
+          if (!f.alive) continue;
+          if (f.dashCd > 0) f.dashCd -= dt;
+          if (f.isMe) gamepad.setActionCooling(f.dashCd > 0);
+
+          let ix = 0, iz = 0, wantDash = false;
+          if (f.id === myPlayerId) { ix = myInput.ix; iz = myInput.iz; wantDash = myInput.dash; myInput.dash = false; }
+          else if (!f.isBot) {
+            const ri = remoteInputs.get(f.id);
+            if (ri) { ix = ri.ix; iz = ri.iz; wantDash = ri.dash; ri.dash = false; }
+          } else {
+            // Bot runs to closest safe hole!
+            let bestH = holes[0], bestD = 999;
+            for (const h of holes) {
+              const d = Math.hypot(h.x - f.x, h.z - f.z);
+              if (d < bestD) { bestD = d; bestH = h; }
+            }
+            const dx = bestH.x - f.x, dz = bestH.z - f.z, d = Math.hypot(dx, dz) || 1;
+            if (d > bestH.r * 0.4) { ix = (dx / d) * 0.94; iz = (dz / d) * 0.94; }
+            if (phase === 'warn' && phaseTimer < 0.7 && d > bestH.r && f.dashCd <= 0) wantDash = true;
+          }
+
+          f.vx += ix * 30 * dt; f.vz += iz * 30 * dt;
+          if (wantDash && f.dashCd <= 0) {
+            f.dashCd = 1.05;
+            const len = Math.hypot(ix, iz);
+            const dx = len > 0.1 ? ix / len : Math.sin(f.mesh.rotation.y);
+            const dz = len > 0.1 ? iz / len : Math.cos(f.mesh.rotation.y);
+            f.vx += dx * 15; f.vz += dz * 15;
+            fx.burst(f.mesh.position, 0x00f5d4, 7, 5);
+          }
+
+          f.vx *= Math.pow(0.08, dt); f.vz *= Math.pow(0.08, dt);
+          f.x = Math.max(-halfW + 0.7, Math.min(halfW - 0.7, f.x + f.vx * dt));
+          f.z = Math.max(-halfD + 0.7, Math.min(halfD - 0.7, f.z + f.vz * dt));
+
+          if (starActive && Math.hypot(f.x - starX, f.z - starZ) < 1.35) {
+            starActive = false;
+            f.score += 12;
+            fx.burst(bonusStar.position, 0xffd60a, 18, 9);
+            showBanner(`⭐ ${f.name} STELLA RISCHIO +12!`, '#ffd60a');
+            sfx.star();
+          }
+        }
+
+        // PvP shove inside/around holes!
+        for (let i = 0; i < fighters.length; i++) {
+          for (let j = i + 1; j < fighters.length; j++) {
+            const a = fighters[i], b = fighters[j];
+            if (!a.alive || !b.alive) continue;
+            const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+            if (d < 1.4 && d > 0.001) {
+              const nx = dx / d, nz = dz / d, ov = 1.4 - d;
+              a.x -= nx * ov * 0.5; a.z -= nz * ov * 0.5;
+              b.x += nx * ov * 0.5; b.z += nz * ov * 0.5;
+              a.vx -= nx * 9.5; a.vz -= nz * 9.5;
+              b.vx += nx * 9.5; b.vz += nz * 9.5;
+              if (a.isMe || b.isMe) sfx.click();
+            }
+          }
+        }
+
+        const alive = fighters.filter((f) => f.alive);
+        if (alive.length <= 1) {
+          if (alive[0]) alive[0].score += 20;
+          scheduleFinish(alive[0] ? `🏆 VINCE ${alive[0].name}!` : '🏁 FINE!', finishGame);
+        }
+
+        netAcc += dt;
+        if (netAcc >= 0.055) {
+          netAcc = 0;
+          onBroadcastSnap({
+            pn: pageNum, ph: phase, pt: phaseTimer, py: pageY,
+            sa: starActive, sx: starX, sz: starZ,
+            hl: holes.map((h) => [h.x, h.z, h.r]),
+            f: fighters.map((f) => ({ id: f.id, x: f.x, z: f.z, a: f.alive, s: f.score }))
+          });
+        }
+      }
+    }
+
+    pageSlab.position.y = pageY;
+    pageSlab.material.color.setHex(phase === 'slam' ? 0xff006e : 0xffd166);
+    bonusStar.visible = starActive;
+    bonusStar.position.set(starX, 1.0 + Math.sin(ts * 0.008) * 0.2, starZ);
+    bonusStar.rotation.y += 4 * dt;
+
+    setHudPill(
+      phase === 'warn' ? `📚 PAGINA ${pageNum} CADE IN ${phaseTimer.toFixed(1)}s!` : `💥 SLAM! IN VITA: ${fighters.filter((f) => f.alive).length}`,
+      phase === 'slam' ? '#ff006e' : '#00f5d4', '#090314'
+    );
+
+    for (const f of fighters) {
+      f.mesh.position.set(f.x, f.alive ? 0 : -0.1, f.z);
+      if (f.alive) {
+        animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), false, ts, 1.0);
+        if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
+      } else {
+        f.mesh.scale.set(1.4, 0.12, 1.4); // Comically squashed flat like Mario Party!
+      }
+      updateLabel(f.id, f.name, f.isMe, f.mesh.position, f.alive);
+      if (f.isMe) { onScore(Math.round(f.score)); setSpectator(!f.alive); gamepad.setVisible(f.alive); }
+    }
+
+    fx.update(dt);
+    renderWithShake(dt);
+
+    if (timeLeft <= 0 && !isFinishing()) {
+      const w = [...fighters].sort((a, b) => b.score - a.score)[0];
+      scheduleFinish(w ? `🏆 VINCE ${w.name}!` : '🏁 FINE!', finishGame);
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  rafId = requestAnimationFrame(loop);
+  return cleanup;
+}
+
+// ============================================================
+// 18. PINGUINI VALANGA 3D — Mario Party Pushy Penguins!
+// Stampeding 3D penguins + Giant King Penguins sweep across an ice sheet!
+// ============================================================
+export function startPushyPenguins3D(arenaEl, cfg) {
+  const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
+  const { scene, camera, tickCountdown, showBanner, setHudPill, setSpectator, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x0b2545, fogDensity: 0.011, fov: 53 });
+  const fx = new Particles3D(scene);
+
+  const s = getArenaScale(roster.length);
+  const halfW = 9.0 * s;
+  const halfD = 6.2 * s;
+
+  camera.position.set(0, 17.5 * s, 13.5 * s);
+  camera.lookAt(0, 0, 0.5);
+
+  // Icy ocean water below
+  const water = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshStandardMaterial({ color: 0x0d47a1, emissive: 0x041e42, roughness: 0.25 })
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = -2.2;
+  scene.add(water);
+
+  // Slippery ice floe
+  const ice = new THREE.Mesh(
+    new THREE.BoxGeometry(halfW * 2, 1.0, halfD * 2),
+    new THREE.MeshStandardMaterial({ map: getCheckerTexture('#d8f3ff', '#b3e5fc', 6), roughness: 0.14, metalness: 0.2 })
+  );
+  ice.position.y = -0.5;
+  ice.receiveShadow = true;
+  scene.add(ice);
+
+  // Helper to build a cute 3D penguin (or Giant King Penguin!)
+  function buildPenguin3D(isKing = false) {
+    const g = new THREE.Group();
+    const sc = isKing ? 1.65 : 1.0;
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45 * sc, 0.56 * sc, 1.35 * sc, 12),
+      new THREE.MeshStandardMaterial({ color: isKing ? 0x1a1a40 : 0x111524, roughness: 0.3 })
+    );
+    body.position.y = 0.68 * sc;
+    body.castShadow = true;
+    const belly = new THREE.Mesh(
+      new THREE.SphereGeometry(0.44 * sc, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 })
+    );
+    belly.position.set(-0.22 * sc, 0.62 * sc, 0);
+    const beak = new THREE.Mesh(
+      new THREE.ConeGeometry(0.18 * sc, 0.45 * sc, 8),
+      new THREE.MeshStandardMaterial({ color: 0xff8c00, emissive: 0x442200 })
+    );
+    beak.rotation.z = Math.PI / 2;
+    beak.position.set(-0.58 * sc, 1.05 * sc, 0);
+    g.add(body, belly, beak);
+    if (isKing) {
+      const crown = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.26, 0.35, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa6600, metalness: 0.8 })
+      );
+      crown.position.y = 1.48 * sc;
+      g.add(crown);
+    }
+    return g;
+  }
+
+  const penguins = []; // { mesh, x, z, r, speed, isKing }
+  function spawnPenguin(x, z, speed, isKing) {
+    const mesh = buildPenguin3D(isKing);
+    mesh.position.set(x, 0, z);
+    scene.add(mesh);
+    penguins.push({ mesh, x, z, r: isKing ? 1.15 : 0.68, speed, isKing });
+  }
+
+  // Collectible Golden Fish (+8 pt)
+  const fish = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.65),
+    new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa6600, metalness: 0.8 })
+  );
+  fish.position.set(0, 0.9, 0);
+  scene.add(fish);
+
+  const fighters = roster.map((p, idx) => {
+    const isMe = p.id === myPlayerId;
+    const mesh = buildFighter3D(colorToHex(p.color), isMe);
+    const z = ((idx / Math.max(1, roster.length - 1)) - 0.5) * (halfD * 1.4);
+    mesh.position.set(-2.5, 0, z);
+    scene.add(mesh);
+    return {
+      id: p.id, name: p.name, isBot: Boolean(p.isBot), isMe, mesh,
+      x: mesh.position.x, y: 0, z: mesh.position.z, vx: 0, vy: 0, vz: 0, dashCd: 0, alive: true, score: 0
+    };
+  });
+
+  let waveAcc = 0.6;
+  let scoreAcc = 0;
+  let myInput = { ix: 0, iz: 0, dash: false };
+  let timeLeft = 26;
+  let netAcc = 0;
+  let stopped = false;
+  let lastTs = performance.now();
+  let rafId = null;
+
+  onScore(0);
+  onTimer(timeLeft);
+
+  const gamepad = createTouchGamepad(arenaEl, {
+    showJoystick: true,
+    actionLabel: '💥 SPINTA!',
+    onInput: (ix, iz) => { myInput.ix = ix; myInput.iz = iz; },
+    onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(18); }
+  });
+
+  function cleanup() { stopped = true; cancelAnimationFrame(rafId); gamepad.destroy(); dispose(); }
+  function finishGame() {
+    cleanup();
+    const map = {};
+    fighters.forEach((f) => { map[f.id] = Math.round(f.score); });
+    const me = fighters.find((f) => f.id === myPlayerId);
+    onFinish(me ? Math.round(me.score) : 0, map);
+  }
+
+  function loop(ts) {
+    if (stopped) return;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    fish.rotation.y += 3.8 * dt;
+    fish.position.y = 0.9 + Math.sin(ts * 0.007) * 0.2;
+
+    const counting = tickCountdown(dt);
+    if (counting) myInput.dash = false;
+
+    if (!counting && !isFinishing()) {
+      timeLeft = Math.max(0, timeLeft - dt);
+      onTimer(Math.ceil(timeLeft));
+
+      if (!isAuthority) {
+        netAcc += dt;
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        const snap = getSnapshot();
+        if (snap) {
+          if (snap.fx != null) fish.position.set(snap.fx, 0.9, snap.fz);
+          const spg = snap.pg || [];
+          while (penguins.length > spg.length) scene.remove(penguins.pop().mesh);
+          spg.forEach((p, idx) => {
+            if (!penguins[idx] || penguins[idx].isKing !== Boolean(p[2])) {
+              if (penguins[idx]) { scene.remove(penguins[idx].mesh); penguins.splice(idx, 1); }
+              spawnPenguin(p[0], p[1], 0, Boolean(p[2]));
+            }
+            penguins[idx].x = p[0]; penguins[idx].z = p[1];
+            penguins[idx].mesh.position.set(p[0], 0, p[1]);
+          });
+          for (const sf of snap.f || []) {
+            const f = fighters.find((x) => x.id === sf.id);
+            if (f) {
+              const nx = f.x + (sf.x - f.x) * 0.5, nz = f.z + (sf.z - f.z) * 0.5;
+              f.vx = (nx - f.x) / Math.max(0.016, dt); f.vz = (nz - f.z) / Math.max(0.016, dt);
+              f.x = nx; f.y += (sf.y - f.y) * 0.5; f.z = nz; f.alive = sf.a; f.score = sf.s;
+            }
+          }
+        }
+      } else {
+        const elapsed = 26 - timeLeft;
+        const pSpeed = 6.2 + elapsed * 0.18;
+        waveAcc -= dt;
+        if (waveAcc <= 0) {
+          waveAcc = Math.max(0.55, 1.18 - elapsed * 0.025);
+          // Spawn a mini-stampede row with a guaranteed safe gap!
+          const count = Math.random() < 0.3 ? 1 : 2 + Math.floor(Math.random() * 2);
+          if (count === 1 && Math.random() < 0.65) {
+            spawnPenguin(halfW + 1.2, (Math.random() - 0.5) * (halfD * 1.5), pSpeed * 0.85, true);
+          } else {
+            const gapZ = (Math.random() - 0.5) * (halfD * 1.3);
+            for (let k = 0; k < count; k++) {
+              let pz = (Math.random() - 0.5) * (halfD * 1.7);
+              if (Math.abs(pz - gapZ) < 1.9) pz += pz >= gapZ ? 2.1 : -2.1;
+              pz = Math.max(-halfD + 0.7, Math.min(halfD - 0.7, pz));
+              spawnPenguin(halfW + 1.0 + k * 0.8, pz, pSpeed + Math.random() * 1.2, false);
+            }
+          }
+        }
+
+        for (let i = penguins.length - 1; i >= 0; i--) {
+          const pg = penguins[i];
+          pg.x -= pg.speed * dt;
+          pg.mesh.position.set(pg.x, 0, pg.z);
+          pg.mesh.rotation.x = Math.sin(ts * 0.018 + i) * 0.14;
+          if (pg.x < -halfW - 2.2) { scene.remove(pg.mesh); penguins.splice(i, 1); }
+        }
+
+        scoreAcc += dt;
+        const tick = scoreAcc >= 0.25;
+        if (tick) scoreAcc = 0;
+
+        for (const f of fighters) {
+          if (!f.alive) { f.x += f.vx * dt; f.z += f.vz * dt; f.vy -= 22 * dt; f.y += f.vy * dt; continue; }
+          if (tick) f.score += 2;
+          if (f.dashCd > 0) f.dashCd -= dt;
+          if (f.isMe) gamepad.setActionCooling(f.dashCd > 0);
+
+          let ix = 0, iz = 0, wantDash = false;
+          if (f.id === myPlayerId) { ix = myInput.ix; iz = myInput.iz; wantDash = myInput.dash; myInput.dash = false; }
+          else if (!f.isBot) {
+            const ri = remoteInputs.get(f.id);
+            if (ri) { ix = ri.ix; iz = ri.iz; wantDash = ri.dash; ri.dash = false; }
+          } else {
+            // Bot dodges incoming penguins on the right!
+            let dodgeZ = 0;
+            for (const pg of penguins) {
+              if (pg.x > f.x - 1.0 && pg.x - f.x < 6.5 && Math.abs(pg.z - f.z) < pg.r + 1.35) {
+                dodgeZ += pg.z >= f.z ? -1 : 1;
+              }
+            }
+            if (Math.abs(dodgeZ) > 0.1) iz = Math.sign(dodgeZ) * 0.95;
+            else iz = -f.z * 0.15;
+            ix = f.x < -halfW * 0.45 ? 0.7 : f.x > halfW * 0.35 ? -0.5 : 0.15;
+          }
+
+          f.vx += ix * 25 * dt; f.vz += iz * 25 * dt;
+          if (wantDash && f.dashCd <= 0) {
+            f.dashCd = 1.1;
+            const len = Math.hypot(ix, iz);
+            const dx = len > 0.1 ? ix / len : Math.sin(f.mesh.rotation.y);
+            const dz = len > 0.1 ? iz / len : Math.cos(f.mesh.rotation.y);
+            f.vx += dx * 14; f.vz += dz * 14;
+            fx.burst(f.mesh.position, 0x00f5d4, 7, 5);
+          }
+
+          f.vx *= Math.pow(0.16, dt); f.vz *= Math.pow(0.16, dt);
+          f.x += f.vx * dt; f.z += f.vz * dt;
+
+          // Penguin collision shoves players hard toward the left edge!
+          for (const pg of penguins) {
+            const dx = f.x - pg.x, dz = f.z - pg.z, d = Math.hypot(dx, dz);
+            const minD = pg.r + 0.68;
+            if (d < minD && d > 0.001) {
+              const nx = dx / d, nz = dz / d;
+              f.x = pg.x + nx * minD; f.z = pg.z + nz * minD;
+              f.vx = Math.min(f.vx, -pg.speed * (pg.isKing ? 1.8 : 1.35));
+              f.vz += nz * (pg.isKing ? 10 : 6);
+              if (f.isMe) { triggerShake(0.32); sfx.click(); sfx.vibrate(25); }
+            }
+          }
+
+          // Golden fish bonus
+          if (Math.hypot(f.x - fish.position.x, f.z - fish.position.z) < 1.3) {
+            f.score += 8;
+            fx.burst(fish.position, 0xffd60a, 14, 8);
+            if (f.isMe) { showBanner('🐟 PESCE D\'ORO +8!', '#ffd60a'); sfx.star(); }
+            fish.position.set((Math.random() - 0.5) * halfW * 1.2, 0.9, (Math.random() - 0.5) * halfD * 1.4);
+          }
+
+          if (Math.abs(f.x) > halfW + 0.25 || Math.abs(f.z) > halfD + 0.25) {
+            f.alive = false;
+            f.vy = 4;
+            fx.burst(f.mesh.position, 0x4cc9f0, 20, 10);
+            showBanner(`🐧 ${f.name} TRAVOLTO!`, '#ff006e');
+            sfx.boom();
+            if (f.isMe) sfx.vibrate(60);
+          }
+        }
+
+        // PvP shoves
+        for (let i = 0; i < fighters.length; i++) {
+          for (let j = i + 1; j < fighters.length; j++) {
+            const a = fighters[i], b = fighters[j];
+            if (!a.alive || !b.alive) continue;
+            const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+            if (d < 1.4 && d > 0.001) {
+              const nx = dx / d, nz = dz / d;
+              a.vx -= nx * 9; a.vz -= nz * 9;
+              b.vx += nx * 9; b.vz += nz * 9;
+            }
+          }
+        }
+
+        const alive = fighters.filter((f) => f.alive);
+        if (alive.length <= 1) {
+          if (alive[0]) alive[0].score += 20;
+          scheduleFinish(alive[0] ? `🏆 VINCE ${alive[0].name}!` : '🏁 FINE!', finishGame);
+        }
+
+        netAcc += dt;
+        if (netAcc >= 0.055) {
+          netAcc = 0;
+          onBroadcastSnap({
+            fx: fish.position.x, fz: fish.position.z,
+            pg: penguins.map((p) => [p.x, p.z, p.isKing ? 1 : 0]),
+            f: fighters.map((f) => ({ id: f.id, x: f.x, y: f.y, z: f.z, a: f.alive, s: f.score }))
+          });
+        }
+      }
+    }
+
+    const aliveCount = fighters.filter((f) => f.alive).length;
+    setHudPill(`🐧 IN PIEDI: ${aliveCount} / ${fighters.length}`, '#4cc9f0', '#090314');
+
+    for (const f of fighters) {
+      f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), !f.alive, ts, 1.0);
+      if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
+      updateLabel(f.id, f.name, f.isMe, f.mesh.position, f.alive);
+      if (f.isMe) { onScore(Math.round(f.score)); setSpectator(!f.alive); gamepad.setVisible(f.alive); }
+    }
+
+    fx.update(dt);
+    renderWithShake(dt);
+
+    if (timeLeft <= 0 && !isFinishing()) {
+      const w = [...fighters].sort((a, b) => b.score - a.score)[0];
+      scheduleFinish(w ? `🏆 VINCE ${w.name}!` : '🏁 FINE!', finishGame);
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  rafId = requestAnimationFrame(loop);
+  return cleanup;
+}
+
+// ============================================================
+// 19. CALCIA-BOMBE 3D — Mario Party Bob-omb Chaos!
+// Walking 3D Bob-ombs chase players — kick them into rivals before they BOOM!
+// ============================================================
+export function startBombKick3D(arenaEl, cfg) {
+  const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
+  const { scene, camera, tickCountdown, showBanner, setHudPill, setSpectator, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x160726, fogDensity: 0.012, fov: 53 });
+  const fx = new Particles3D(scene);
+
+  const s = getArenaScale(roster.length);
+  const arenaR = 8.8 * s;
+
+  camera.position.set(0, 17.5 * s, 13.8 * s);
+  camera.lookAt(0, 0, 0.5);
+
+  const island = new THREE.Mesh(
+    new THREE.CylinderGeometry(arenaR, arenaR * 0.92, 1.2, 8),
+    new THREE.MeshStandardMaterial({ map: getCheckerTexture('#3b236b', '#27144d', 6), roughness: 0.35 })
+  );
+  island.position.y = -0.6;
+  island.receiveShadow = true;
+  scene.add(island);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(arenaR, 0.2, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xff5400, emissive: 0xaa2200 })
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.05;
+  scene.add(rim);
+
+  // Center Cannon Turret
+  const turret = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.1, 1.35, 1.4, 12),
+    new THREE.MeshStandardMaterial({ color: 0x22223b, metalness: 0.75, roughness: 0.25 })
+  );
+  turret.position.y = 0.7;
+  turret.castShadow = true;
+  scene.add(turret);
+
+  function buildBobomb3D() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.SphereGeometry(0.62, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0x151525, metalness: 0.5, roughness: 0.25 })
+    );
+    body.position.y = 0.62;
+    body.name = 'bBody';
+    body.castShadow = true;
+    const fuse = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 0.45, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xff6600 })
+    );
+    fuse.position.y = 1.32;
+    const spark = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd60a })
+    );
+    spark.position.y = 1.56;
+    spark.name = 'spark';
+    g.add(body, fuse, spark);
+    return g;
+  }
+
+  const bombs = []; // { mesh, x, z, vx, vz, fuse, kickedBy }
+  function spawnBomb(x, z, vx, vz, fuse = 3.6) {
+    const mesh = buildBobomb3D();
+    mesh.position.set(x, 0, z);
+    scene.add(mesh);
+    bombs.push({ mesh, x, z, vx, vz, fuse, kickedBy: null });
+  }
+
+  const fighters = roster.map((p, idx) => {
+    const a = (idx / roster.length) * Math.PI * 2;
+    const isMe = p.id === myPlayerId;
+    const mesh = buildFighter3D(colorToHex(p.color), isMe);
+    mesh.position.set(Math.cos(a) * (5.2 * s), 0, Math.sin(a) * (5.2 * s));
+    scene.add(mesh);
+    return {
+      id: p.id, name: p.name, isBot: Boolean(p.isBot), isMe, mesh,
+      x: mesh.position.x, y: 0, z: mesh.position.z, vx: 0, vy: 0, vz: 0, kickCd: 0, alive: true, score: 0
+    };
+  });
+
+  let spawnAcc = 0.7;
+  let scoreAcc = 0;
+  let myInput = { ix: 0, iz: 0, dash: false };
+  let timeLeft = 26;
+  let netAcc = 0;
+  let stopped = false;
+  let lastTs = performance.now();
+  let rafId = null;
+
+  onScore(0);
+  onTimer(timeLeft);
+
+  const gamepad = createTouchGamepad(arenaEl, {
+    showJoystick: true,
+    actionLabel: '💥 CALCIA!',
+    onInput: (ix, iz) => { myInput.ix = ix; myInput.iz = iz; },
+    onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(20); }
+  });
+
+  function cleanup() { stopped = true; cancelAnimationFrame(rafId); gamepad.destroy(); dispose(); }
+  function finishGame() {
+    cleanup();
+    const map = {};
+    fighters.forEach((f) => { map[f.id] = Math.round(f.score); });
+    const me = fighters.find((f) => f.id === myPlayerId);
+    onFinish(me ? Math.round(me.score) : 0, map);
+  }
+
+  function loop(ts) {
+    if (stopped) return;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    turret.rotation.y += 1.4 * dt;
+
+    const counting = tickCountdown(dt);
+    if (counting) myInput.dash = false;
+
+    if (!counting && !isFinishing()) {
+      timeLeft = Math.max(0, timeLeft - dt);
+      onTimer(Math.ceil(timeLeft));
+
+      if (!isAuthority) {
+        netAcc += dt;
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        const snap = getSnapshot();
+        if (snap) {
+          const sb = snap.bm || [];
+          while (bombs.length < sb.length) spawnBomb(0, 0, 0, 0, 3);
+          while (bombs.length > sb.length) scene.remove(bombs.pop().mesh);
+          sb.forEach((b, i) => {
+            bombs[i].x = b[0]; bombs[i].z = b[1]; bombs[i].fuse = b[2];
+            bombs[i].mesh.position.set(b[0], 0, b[1]);
+          });
+          for (const sf of snap.f || []) {
+            const f = fighters.find((x) => x.id === sf.id);
+            if (f) {
+              const nx = f.x + (sf.x - f.x) * 0.5, nz = f.z + (sf.z - f.z) * 0.5;
+              f.vx = (nx - f.x) / Math.max(0.016, dt); f.vz = (nz - f.z) / Math.max(0.016, dt);
+              f.x = nx; f.y += (sf.y - f.y) * 0.5; f.z = nz; f.alive = sf.a; f.score = sf.s;
+            }
+          }
+        }
+      } else {
+        spawnAcc -= dt;
+        if (spawnAcc <= 0 && bombs.length < Math.round(6 * s)) {
+          spawnAcc = Math.max(0.95, 1.85 - (26 - timeLeft) * 0.035);
+          const a = Math.random() * Math.PI * 2;
+          spawnBomb(Math.cos(a) * 1.9, Math.sin(a) * 1.9, Math.cos(a) * 8.5, Math.sin(a) * 8.5, 3.4);
+          sfx.click();
+        }
+
+        // Update walking Bob-ombs
+        for (let i = bombs.length - 1; i >= 0; i--) {
+          const b = bombs[i];
+          b.fuse -= dt;
+          // Gently chase nearest alive player when not freshly kicked!
+          if (!b.kickedBy) {
+            let near = null, nearD = 999;
+            for (const f of fighters) {
+              if (!f.alive) continue;
+              const d = Math.hypot(f.x - b.x, f.z - b.z);
+              if (d < nearD) { nearD = d; near = f; }
+            }
+            if (near && nearD > 0.3) {
+              b.vx += ((near.x - b.x) / nearD) * 7.5 * dt;
+              b.vz += ((near.z - b.z) / nearD) * 7.5 * dt;
+            }
+          }
+          b.vx *= Math.pow(0.35, dt); b.vz *= Math.pow(0.35, dt);
+          b.x += b.vx * dt; b.z += b.vz * dt;
+          b.mesh.position.set(b.x, 0, b.z);
+
+          // If kicked off the island, dispose harmlessly!
+          if (Math.hypot(b.x, b.z) > arenaR + 1.2) {
+            scene.remove(b.mesh);
+            bombs.splice(i, 1);
+            continue;
+          }
+
+          if (b.fuse <= 0) {
+            fx.burst(b.mesh.position, 0xff5400, 26, 14);
+            triggerShake(0.45);
+            sfx.boom();
+            for (const f of fighters) {
+              if (!f.alive) continue;
+              const dist = Math.hypot(f.x - b.x, f.z - b.z);
+              if (dist < 3.4) {
+                const nx = (f.x - b.x) / (dist || 1), nz = (f.z - b.z) / (dist || 1);
+                const force = (1 - dist / 3.4) * 20 + 10;
+                f.vx += nx * force; f.vz += nz * force;
+                if (b.kickedBy && b.kickedBy !== f.id) {
+                  const kicker = fighters.find((x) => x.id === b.kickedBy);
+                  if (kicker) {
+                    kicker.score += 12;
+                    if (kicker.isMe) showBanner(`💣 BOMBA A SEGNO! +12`, '#ffd60a');
+                  }
+                }
+                if (f.isMe) sfx.vibrate(50);
+              }
+            }
+            scene.remove(b.mesh);
+            bombs.splice(i, 1);
+          }
+        }
+
+        scoreAcc += dt;
+        const tick = scoreAcc >= 0.25;
+        if (tick) scoreAcc = 0;
+
+        for (const f of fighters) {
+          if (!f.alive) { f.x += f.vx * dt; f.z += f.vz * dt; f.vy -= 22 * dt; f.y += f.vy * dt; continue; }
+          if (tick) f.score += 2;
+          if (f.kickCd > 0) f.kickCd -= dt;
+          if (f.isMe) gamepad.setActionCooling(f.kickCd > 0);
+
+          let ix = 0, iz = 0, wantKick = false;
+          if (f.id === myPlayerId) { ix = myInput.ix; iz = myInput.iz; wantKick = myInput.dash; myInput.dash = false; }
+          else if (!f.isBot) {
+            const ri = remoteInputs.get(f.id);
+            if (ri) { ix = ri.ix; iz = ri.iz; wantKick = ri.dash; ri.dash = false; }
+          } else {
+            // Bot kicks nearby bombs away or runs from blinking ones!
+            const nearB = bombs.find((b) => Math.hypot(b.x - f.x, b.z - f.z) < 3.0);
+            if (nearB) {
+              const dx = f.x - nearB.x, dz = f.z - nearB.z, d = Math.hypot(dx, dz) || 1;
+              if (d < 2.0 && f.kickCd <= 0) wantKick = true;
+              ix = (dx / d) * 0.92; iz = (dz / d) * 0.92;
+            } else {
+              const dc = Math.hypot(f.x, f.z) || 1;
+              if (dc > arenaR * 0.6) { ix = (-f.x / dc) * 0.85; iz = (-f.z / dc) * 0.85; }
+              else { ix = -f.z / dc * 0.5; iz = f.x / dc * 0.5; }
+            }
+          }
+
+          f.vx += ix * 28 * dt; f.vz += iz * 28 * dt;
+          if (wantKick && f.kickCd <= 0) {
+            f.kickCd = 0.85;
+            const len = Math.hypot(ix, iz);
+            const dx = len > 0.1 ? ix / len : Math.sin(f.mesh.rotation.y);
+            const dz = len > 0.1 ? iz / len : Math.cos(f.mesh.rotation.y);
+            f.vx += dx * 11; f.vz += dz * 11;
+            // Kick any nearby Bob-omb!
+            for (const b of bombs) {
+              const bd = Math.hypot(b.x - f.x, b.z - f.z);
+              if (bd < 2.35) {
+                const bx = (b.x - f.x) / (bd || 1), bz = (b.z - f.z) / (bd || 1);
+                b.vx = bx * 20; b.vz = bz * 20;
+                b.kickedBy = f.id;
+                fx.burst(b.mesh.position, 0xffd60a, 12, 8);
+                if (f.isMe) { showBanner('💥 BOMBA CALCIATA!', '#ffd60a'); sfx.boom(); sfx.vibrate(22); }
+              }
+            }
+          }
+
+          f.vx *= Math.pow(0.11, dt); f.vz *= Math.pow(0.11, dt);
+          f.x += f.vx * dt; f.z += f.vz * dt;
+
+          // Keep out of center turret
+          const dc = Math.hypot(f.x, f.z) || 0.01;
+          if (dc < 2.0) { f.x = (f.x / dc) * 2.0; f.z = (f.z / dc) * 2.0; }
+
+          if (dc > arenaR + 0.35) {
+            f.alive = false; f.vy = 5;
+            fx.burst(f.mesh.position, 0xff006e, 20, 10);
+            showBanner(`💣 ${f.name} VOLA IN ACQUA!`, '#ff006e');
+            sfx.boom();
+            if (f.isMe) sfx.vibrate(60);
+          }
+        }
+
+        const alive = fighters.filter((f) => f.alive);
+        if (alive.length <= 1) {
+          if (alive[0]) alive[0].score += 20;
+          scheduleFinish(alive[0] ? `🏆 VINCE ${alive[0].name}!` : '🏁 FINE!', finishGame);
+        }
+
+        netAcc += dt;
+        if (netAcc >= 0.055) {
+          netAcc = 0;
+          onBroadcastSnap({
+            bm: bombs.map((b) => [b.x, b.z, b.fuse]),
+            f: fighters.map((f) => ({ id: f.id, x: f.x, y: f.y, z: f.z, a: f.alive, s: f.score }))
+          });
+        }
+      }
+    }
+
+    // Visual pulsing on Bob-ombs when fuse is low!
+    for (const b of bombs) {
+      const body = b.mesh.getObjectByName('bBody');
+      if (body) {
+        const urgent = b.fuse < 1.2 && Math.floor(ts / 90) % 2 === 0;
+        body.material.emissive.setHex(urgent ? 0xff2200 : 0x000000);
+        b.mesh.scale.setScalar(b.fuse < 1.0 ? 1 + (1 - b.fuse) * 0.35 : 1);
+      }
+    }
+
+    const aliveCount = fighters.filter((f) => f.alive).length;
+    setHudPill(`💣 IN VITA: ${aliveCount} / ${fighters.length}`, '#ff5400', '#ffffff');
+
+    for (const f of fighters) {
+      f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), !f.alive, ts, 1.0);
+      if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
+      updateLabel(f.id, f.name, f.isMe, f.mesh.position, f.alive);
+      if (f.isMe) { onScore(Math.round(f.score)); setSpectator(!f.alive); gamepad.setVisible(f.alive); }
+    }
+
+    fx.update(dt);
+    renderWithShake(dt);
+
+    if (timeLeft <= 0 && !isFinishing()) {
+      const w = [...fighters].sort((a, b) => b.score - a.score)[0];
+      scheduleFinish(w ? `🏆 VINCE ${w.name}!` : '🏁 FINE!', finishGame);
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  rafId = requestAnimationFrame(loop);
+  return cleanup;
+}

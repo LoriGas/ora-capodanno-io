@@ -557,6 +557,34 @@ export function buildFighter3D(colorHex, isMe = false) {
   return g;
 }
 
+// Nintendo / Mario Party-style squash, stretch, run-bob & tilt animation!
+export function animateFighter3D(mesh, speed, isAirborne, ts, baseScale = 1) {
+  if (!mesh) return;
+  const moving = speed > 0.55;
+  if (isAirborne) {
+    mesh.scale.set(baseScale * 0.88, baseScale * 1.18, baseScale * 0.88);
+    mesh.rotation.x = Math.min(0.22, speed * 0.015);
+    mesh.rotation.z *= 0.85;
+  } else if (moving) {
+    const phase = ts * 0.019;
+    const bounce = Math.abs(Math.sin(phase));
+    mesh.scale.set(
+      baseScale * (1 - bounce * 0.08),
+      baseScale * (1 + bounce * 0.14),
+      baseScale * (1 - bounce * 0.08)
+    );
+    mesh.rotation.z = Math.sin(phase) * 0.13;
+    mesh.rotation.x = Math.min(0.24, speed * 0.018);
+  } else {
+    const idle = Math.sin(ts * 0.005) * 0.03;
+    mesh.scale.set(baseScale * (1 - idle), baseScale * (1 + idle), baseScale * (1 - idle));
+    mesh.rotation.x *= 0.82;
+    mesh.rotation.z *= 0.82;
+  }
+  const arrow = mesh.getObjectByName('meArrow');
+  if (arrow) arrow.position.y = 2.45 + Math.sin(ts * 0.009) * 0.22;
+}
+
 export function buildCar3D(colorHex, isMe = false) {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.2, metalness: 0.55 });
