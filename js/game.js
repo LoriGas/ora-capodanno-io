@@ -1,6 +1,6 @@
 import { sfx } from './audio.js?v=23';
-import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=35';
-import { BoardRenderer } from './boardRenderer.js?v=35';
+import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=36';
+import { BoardRenderer } from './boardRenderer.js?v=36';
 import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=33';
 import { NetworkManager } from './network.js?v=27';
 
@@ -1415,6 +1415,63 @@ async function resolveSpaceEffect(player, space, board) {
           triggerBoardFX(player.space, `😈 -${lost} 🪙!`, '#ff006e');
           showToast(`😈 Netanyahu confisca -${lost} 🪙 a ${player.name}!`, true);
         }
+      }
+      syncAll();
+      break;
+    }
+    case 'don': {
+      // DON GIANFRANCO SPACE — Blessed Lucky Space with 4 hilarious gifts!
+      playSfx('star', true);
+      triggerBoardFX(player.space, '⛪ DON GIANFRANCO!', '#ffd60a');
+      showToast(`⛪ ${player.name} incontra DON GIANFRANCO!`, true);
+      await sleep(850);
+
+      const blessing = Math.floor(Math.random() * 4);
+      if (blessing === 0) {
+        player.coins += 10;
+        player.totalCoinsEarned += 10;
+        playSfx('coin', true);
+        triggerBoardFX(player.space, '⛪ +10 🪙!', '#ffd60a');
+        showToast(`⛪ Don Gianfranco benedice ${player.name} con +10 🪙! 🙏`, true);
+      } else if (blessing === 1) {
+        if (!player.shield) {
+          player.shield = true;
+          playSfx('star', true);
+          triggerBoardFX(player.space, '🛡️ SCUDO BENEDETTO!', '#4cd4ff');
+          showToast(`⛪ Don Gianfranco dona uno Scudo Party 🛡️ a ${player.name}!`, true);
+        } else {
+          player.coins += 8;
+          player.totalCoinsEarned += 8;
+          playSfx('coin', true);
+          triggerBoardFX(player.space, '⛪ +8 🪙!', '#ffd60a');
+          showToast(`⛪ Scudo già attivo: Don Gianfranco regala +8 🪙 a ${player.name}!`, true);
+        }
+      } else if (blessing === 2) {
+        if (!player.item) {
+          const gift = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+          player.item = gift.id;
+          playSfx('star', true);
+          triggerBoardFX(player.space, `${gift.icon} IN SACRESTIA!`, '#c77dff');
+          showToast(`⛪ Don Gianfranco tira fuori dalla sacrestia ${gift.icon} ${gift.name} per ${player.name}!`, true);
+        } else {
+          player.coins += 9;
+          player.totalCoinsEarned += 9;
+          playSfx('coin', true);
+          triggerBoardFX(player.space, '⛪ +9 🪙!', '#ffd60a');
+          showToast(`⛪ Zaino pieno: Don Gianfranco offre +9 🪙 a ${player.name}!`, true);
+        }
+      } else {
+        player.coins += 5;
+        player.totalCoinsEarned += 5;
+        const sorted = [...state.players].sort((a, b) => a.stars - b.stars || a.coins - b.coins);
+        const last = sorted[0];
+        if (last) {
+          last.coins += 10;
+          last.totalCoinsEarned += 10;
+          triggerBoardFX(last.space, '🙏 +10 CARITÀ!', '#38e58d');
+        }
+        playSfx('fanfare', true);
+        showToast(`⛪ Colletta di Don Gianfranco! +5 🪙 a ${player.name} e +10 🪙 all'ultimo (${last?.name})! 🙏`, true);
       }
       syncAll();
       break;
