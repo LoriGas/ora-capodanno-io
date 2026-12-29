@@ -1135,10 +1135,11 @@ input[type="text"]:focus {
 /* ==================== ON-SCREEN TOUCH GAMEPAD (3D PvP) ==================== */
 .touch-joy-zone {
   position: absolute;
-  left: 14px;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  width: 124px;
-  height: 124px;
+  left: 8px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  width: 146px;
+  height: 146px;
+  padding: 11px;
   z-index: 22;
   touch-action: none;
 }

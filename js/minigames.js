@@ -317,7 +317,7 @@ function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov = 54 } 
       void cdNum.offsetWidth;
       cdNum.style.animation = 'popIn 0.22s ease-out';
       if (step > 0) sfx.click();
-      else { sfx.star(); sfx.vibrate(25); }
+      else { sfx.horn(); sfx.vibrate(28); }
     }
     if (cdRemaining <= 0) {
       cdWrap.style.display = 'none';
@@ -387,6 +387,16 @@ function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov = 54 } 
     el.style.top = `${(-v.y * 0.5 + 0.5) * H}px`;
   }
 
+  // Celebratory 1.0s finish freeze so everyone sees the final explosion/winner!
+  let finishing = false;
+  function scheduleFinish(bannerText, callback) {
+    if (finishing) return;
+    finishing = true;
+    if (bannerText) showBanner(bannerText, '#ffd60a');
+    sfx.fanfare();
+    setTimeout(callback, 950);
+  }
+
   function dispose() {
     resizeObserver.disconnect();
     window.removeEventListener('orientationchange', handleResize);
@@ -399,7 +409,8 @@ function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov = 54 } 
 
   return {
     scene, camera, renderer, canvas: renderer.domElement,
-    tickCountdown, showBanner, setHudPill, setSpectator, updateLabel, triggerShake, renderWithShake, dispose
+    tickCountdown, showBanner, setHudPill, setSpectator, updateLabel, triggerShake, renderWithShake,
+    isFinishing: () => finishing, scheduleFinish, dispose
   };
 }
 
@@ -633,6 +644,26 @@ function buildFighter3D(colorHex, isMe = false) {
   pom.position.y = 1.78;
   g.add(hat, pom);
 
+  // Glowing golden downward arrow + floor halo for YOUR own character so you never lose yourself!
+  if (isMe) {
+    const pointer = new THREE.Mesh(
+      new THREE.ConeGeometry(0.24, 0.45, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffd60a })
+    );
+    pointer.rotation.x = Math.PI;
+    pointer.position.y = 2.45;
+    pointer.name = 'meArrow';
+    g.add(pointer);
+
+    const floorRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.76, 0.94, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffd60a, side: THREE.DoubleSide })
+    );
+    floorRing.rotation.x = -Math.PI / 2;
+    floorRing.position.y = 0.04;
+    g.add(floorRing);
+  }
+
   return g;
 }
 
@@ -773,7 +804,7 @@ export function runPvPMinigame(mgId, arenaEl, config) {
 // ============================================================
 function startArenaPvP(arenaEl, variant, cfg) {
   const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
-  const { scene, camera, tickCountdown, showBanner, setHudPill, setSpectator, updateLabel, triggerShake, renderWithShake, dispose } = createScene3D(arenaEl, { bg: 0x100426, fogDensity: 0.013, fov: 52 });
+  const { scene, camera, tickCountdown, showBanner, setHudPill, setSpectator, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x100426, fogDensity: 0.013, fov: 52 });
   const fx = new Particles3D(scene);
 
   const s = getArenaScale(roster.length);
@@ -885,7 +916,7 @@ function startArenaPvP(arenaEl, variant, cfg) {
     showJoystick: true,
     actionLabel: '💥 SPINTA!',
     onInput: (ix, iz) => { myInput.ix = ix; myInput.iz = iz; },
-    onAction: () => { myInput.dash = true; sfx.click(); sfx.vibrate(18); }
+    onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(18); }
   });
 
   function cleanup() {
@@ -911,7 +942,7 @@ function startArenaPvP(arenaEl, variant, cfg) {
     const counting = tickCountdown(dt);
     if (counting) myInput.dash = false;
 
-    if (!counting) {
+    if (!counting && !isFinishing()) {
       elapsed += dt;
       timeLeft = Math.max(0, timeLeft - dt);
       onTimer(Math.ceil(timeLeft));
@@ -925,7 +956,8 @@ function startArenaPvP(arenaEl, variant, cfg) {
 
       if (!isAuthority) {
         netAcc += dt;
-        if (netAcc >= 0.05) {
+        // Send immediately on dash press for zero-lag mobile response!
+        if (netAcc >= 0.045 || myInput.dash) {
           netAcc = 0;
           onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash });
           myInput.dash = false;
@@ -954,8 +986,15 @@ function startArenaPvP(arenaEl, variant, cfg) {
           for (const sf of snap.f || []) {
             const f = fighters.find((x) => x.id === sf.id);
             if (f) {
-              f.x += (sf.x - f.x) * 0.45; f.y += (sf.y - f.y) * 0.45; f.z += (sf.z - f.z) * 0.45;
-              f.alive = sf.a; f.score = sf.s;
+              const nx = f.x + (sf.x - f.x) * 0.5;
+              const nz = f.z + (sf.z - f.z) * 0.5;
+              f.vx = (nx - f.x) / Math.max(0.016, dt);
+              f.vz = (nz - f.z) / Math.max(0.016, dt);
+              f.x = nx;
+              f.y += (sf.y - f.y) * 0.5;
+              f.z = nz;
+              f.alive = sf.a;
+              f.score = sf.s;
             }
           }
         }
@@ -977,14 +1016,14 @@ function startArenaPvP(arenaEl, variant, cfg) {
               triggerShake(0.65);
               fx.burst(victim.mesh.position, 0xff006e, 28, 14);
               showBanner(`💥 ${victim.name} ESPLOSO!`, '#ff3b5c');
-              sfx.bad();
+              sfx.boom();
               sfx.vibrate([70, 30, 70]);
             }
             const survivors = fighters.filter((f) => f.alive);
             survivors.forEach((s) => { s.score += 12; });
             if (survivors.length <= 1) {
               if (survivors[0]) survivors[0].score += 20;
-              finishArena();
+              scheduleFinish(survivors[0] ? `🏆 VINCE ${survivors[0].name}!` : '🏁 FINE!', finishArena);
               return;
             }
             bombHolder = survivors[Math.floor(Math.random() * survivors.length)].id;
@@ -1213,7 +1252,7 @@ function startArenaPvP(arenaEl, variant, cfg) {
           const alive = fighters.filter((f) => f.alive);
           if (alive.length <= 1) {
             if (alive[0]) alive[0].score += 20;
-            finishArena();
+            scheduleFinish(alive[0] ? `🏆 VINCE ${alive[0].name}!` : '🏁 FINE!', finishArena);
             return;
           }
         }
@@ -1263,6 +1302,8 @@ function startArenaPvP(arenaEl, variant, cfg) {
         onScore(Math.round(f.score));
         setSpectator(!f.alive);
         gamepad.setVisible(f.alive);
+        const arrow = f.mesh.getObjectByName('meArrow');
+        if (arrow) arrow.position.y = 2.45 + Math.sin(ts * 0.008) * 0.2;
       }
     }
 
@@ -1287,7 +1328,10 @@ function startArenaPvP(arenaEl, variant, cfg) {
     fx.update(dt);
     renderWithShake(dt);
 
-    if (timeLeft <= 0) { finishArena(); return; }
+    if (timeLeft <= 0 && !isFinishing()) {
+      const winner = [...fighters].sort((a, b) => b.score - a.score)[0];
+      scheduleFinish(winner ? `🏆 VINCE ${winner.name}!` : '🏁 TEMPO SCADUTO!', finishArena);
+    }
     rafId = requestAnimationFrame(loop);
   }
 
@@ -1385,7 +1429,7 @@ function startHexFall3D(arenaEl, cfg) {
 
       if (!isAuthority) {
         netAcc += dt;
-        if (netAcc >= 0.05) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
         const snap = getSnapshot();
         if (snap) {
           (snap.t || []).forEach((st, idx) => { if (tiles[idx]) tiles[idx].state = st; });
@@ -1847,7 +1891,7 @@ function startJumpClub3D(arenaEl, cfg) {
 
       if (!isAuthority) {
         netAcc += dt;
-        if (netAcc >= 0.05) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
         const snap = getSnapshot();
         if (snap) {
           lowerAngle = snap.la ?? lowerAngle;
@@ -2034,7 +2078,7 @@ function startColorMatch3D(arenaEl, cfg) {
     showJoystick: true,
     actionLabel: '💥 SPINTA!',
     onInput: (ix, iz) => { myInput.ix = ix; myInput.iz = iz; },
-    onAction: () => { myInput.dash = true; sfx.click(); sfx.vibrate(18); }
+    onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(18); }
   });
 
   function cleanup() { stopped = true; cancelAnimationFrame(rafId); gamepad.destroy(); dispose(); }
@@ -2064,7 +2108,7 @@ function startColorMatch3D(arenaEl, cfg) {
 
       if (!isAuthority) {
         netAcc += dt;
-        if (netAcc >= 0.05) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
         const snap = getSnapshot();
         if (snap) {
           safeIdx = snap.si ?? safeIdx; phase = snap.ph ?? phase; phaseTimer = snap.pt ?? phaseTimer;
@@ -2515,7 +2559,7 @@ function startFallGauntlet3D(arenaEl, cfg) {
 
       if (!isAuthority) {
         netAcc += dt;
-        if (netAcc >= 0.05) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
         const snap = getSnapshot();
         if (snap) {
           elapsed = snap.el ?? elapsed;
@@ -2724,7 +2768,7 @@ function startShockDrop3D(arenaEl, cfg) {
 
       if (!isAuthority) {
         netAcc += dt;
-        if (netAcc >= 0.05) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
         const snap = getSnapshot();
         if (snap) {
           while (waves.length < (snap.w || []).length) spawnWave(1.2);
@@ -2934,7 +2978,7 @@ function startSnowball3D(arenaEl, cfg) {
 
       if (!isAuthority) {
         netAcc += dt;
-        if (netAcc >= 0.05) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
         const snap = getSnapshot();
         if (snap) {
           orbReady = Boolean(snap.or);
@@ -3187,7 +3231,7 @@ function startTreasureBrawl3D(arenaEl, cfg) {
 
       if (!isAuthority) {
         netAcc += dt;
-        if (netAcc >= 0.05) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
         const snap = getSnapshot();
         if (snap) {
           if (snap.cx != null) chest.position.set(snap.cx, 0.68, snap.cz);
@@ -3379,7 +3423,7 @@ function startTiltPlatform3D(arenaEl, cfg) {
     showJoystick: true,
     actionLabel: '💥 SPINTA!',
     onInput: (ix, iz) => { myInput.ix = ix; myInput.iz = iz; },
-    onAction: () => { myInput.dash = true; sfx.click(); sfx.vibrate(18); }
+    onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(18); }
   });
 
   function cleanup() { stopped = true; cancelAnimationFrame(rafId); gamepad.destroy(); dispose(); }
@@ -3412,7 +3456,7 @@ function startTiltPlatform3D(arenaEl, cfg) {
 
       if (!isAuthority) {
         netAcc += dt;
-        if (netAcc >= 0.05) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
         const snap = getSnapshot();
         if (snap) {
           tiltX = snap.tx ?? tiltX; tiltZ = snap.tz ?? tiltZ;

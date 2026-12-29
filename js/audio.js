@@ -89,6 +89,21 @@ class SoundFX {
     const freqs = [329.63, 440, 554.37, 659.25];
     this.tone(freqs[index % 4], 0.22, 'sine', 0.16);
   }
+
+  dash() {
+    this.tone(360, 0.08, 'triangle', 0.12, 0);
+    this.tone(680, 0.1, 'sine', 0.1, 0.03);
+  }
+
+  boom() {
+    this.tone(110, 0.28, 'sawtooth', 0.16, 0);
+    this.tone(68, 0.35, 'square', 0.14, 0.05);
+  }
+
+  horn() {
+    this.tone(523.25, 0.12, 'sawtooth', 0.12, 0);
+    this.tone(783.99, 0.28, 'sawtooth', 0.14, 0.09);
+  }
 }
 
 export const sfx = new SoundFX();
