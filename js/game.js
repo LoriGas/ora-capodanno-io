@@ -2,7 +2,7 @@ import { sfx } from './audio.js?v=23';
 import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=23';
 import { BoardRenderer } from './boardRenderer.js?v=23';
 import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=23';
-import { NetworkManager } from './network.js?v=24';
+import { NetworkManager } from './network.js?v=25';
 
 // ============================================================
 // DOM REFERENCES
@@ -332,6 +332,7 @@ function handleClientReceive(msg) {
       backToHome();
       break;
     case 'WELCOME':
+      if (window._helloRetryTimer) { clearInterval(window._helloRetryTimer); window._helloRetryTimer = null; }
       isSpectator = false;
       myPlayerId = msg.playerId;
       state = msg.state;
@@ -339,6 +340,7 @@ function handleClientReceive(msg) {
       renderLobby();
       break;
     case 'WELCOME_SPECTATOR':
+      if (window._helloRetryTimer) { clearInterval(window._helloRetryTimer); window._helloRetryTimer = null; }
       isSpectator = true;
       myPlayerId = msg.spectatorId;
       state = msg.state;
@@ -1771,13 +1773,26 @@ async function joinOnlineRoomByCode(code, statusFn = showHomeStatus) {
     isSpectator = false;
     el.lobbyTitle.textContent = `🥂 STANZA ${cleanCode}`;
     el.displayRoomCode.textContent = cleanCode;
-    net.sendToHost({
+    const helloPayload = {
       type: 'HELLO',
       name: profile.name,
       avatar: profile.avatar,
       color: profile.color
-    });
-    statusFn('');
+    };
+    net.sendToHost(helloPayload);
+    statusFn('👋 Connesso! Attendo conferma dal Boss...');
+    // Retry HELLO up to 5 times in case iOS Safari DataChannel dropped the very first packet
+    if (window._helloRetryTimer) clearInterval(window._helloRetryTimer);
+    let helloTries = 0;
+    window._helloRetryTimer = setInterval(() => {
+      helloTries++;
+      if (helloTries >= 5 || !net.hostConn || !net.hostConn.open) {
+        clearInterval(window._helloRetryTimer);
+        window._helloRetryTimer = null;
+        return;
+      }
+      net.sendToHost(helloPayload);
+    }, 1500);
   } catch (err) {
     statusFn(err.message || 'Stanza non trovata.');
   }

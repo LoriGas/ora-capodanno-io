@@ -15,10 +15,29 @@ export const PUBLIC_SLOTS = [
 const PEER_CONFIG = {
   debug: 1,
   config: {
+    iceTransportPolicy: 'all',
+    iceCandidatePoolSize: 6,
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun.cloudflare.com:3478' }
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      // Public OpenRelay TURN servers (UDP + TCP + 443) so 4G/5G Symmetric NAT smartphones can always connect!
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
     ]
   }
 };
@@ -46,6 +65,16 @@ export class NetworkManager {
     this.hostConn = null;
     this.clients = new Map(); // peerId -> DataConnection
     this.heartbeatId = null;
+
+    // Reconnect PeerJS signaling automatically when returning from WhatsApp / background on iPhone!
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this.peer && this.peer.disconnected && !this.peer.destroyed) {
+          this.onStatus('🟡 Ripristino segnale dopo cambio app...');
+          try { this.peer.reconnect(); } catch {}
+        }
+      });
+    }
   }
 
   get myPeerId() {
@@ -205,7 +234,7 @@ export class NetworkManager {
           };
           const slotTimer = setTimeout(settle, 2600);
           try {
-            const conn = probePeer.connect(ROOM_PREFIX + slot.code, { reliable: true });
+            const conn = probePeer.connect(ROOM_PREFIX + slot.code, { reliable: true, serialization: 'json' });
             conn.on('open', () => {
               try { conn.send({ type: '__PROBE' }); } catch {}
             });
@@ -245,11 +274,13 @@ export class NetworkManager {
       this.peer = peer;
 
       const timer = setTimeout(() => {
-        reject(new Error('Baracca non trovata o Boss irraggiungibile.'));
-      }, 12000);
+        reject(new Error('Baracca non trovata o Boss irraggiungibile (controlla che l\'Host sia nella schermata Lobby).'));
+      }, 20000);
 
       peer.on('open', (myId) => {
-        const conn = peer.connect(hostPeerId, { reliable: true });
+        this.onStatus('🔗 Negoziazione connessione con il Boss...');
+        // serialization: 'json' avoids a well-known iOS Safari binarypack DataChannel stall in PeerJS!
+        const conn = peer.connect(hostPeerId, { reliable: true, serialization: 'json' });
         this.hostConn = conn;
 
         conn.on('open', () => {
