@@ -77,7 +77,8 @@ export const SPACE_STYLE = {
   duel:  { fill: '#ff8a2b', stroke: '#ffd0a1', icon: '⚔️', title: 'Sfida (scegli chi derubare!)' },
   shop:  { fill: '#9f63ff', stroke: '#dfc7ff', icon: '🎒', title: 'Negozio Oggetti' },
   boss:  { fill: '#1c0524', stroke: '#ff006e', icon: '😈', title: 'Netanyahu! (Roulette Disastri!)' },
-  don:   { fill: '#fff3b0', stroke: '#ffd60a', icon: '⛪', title: 'Don Gianfranco! (Benedizione & Regali!)' }
+  don:   { fill: '#fff3b0', stroke: '#ffd60a', icon: '⛪', title: 'Don Gianfranco! (Benedizione & Regali!)' },
+  miriam:{ fill: '#00f5d4', stroke: '#ffffff', icon: '✈️', title: 'Miriam va in Erasmus! (+6 🪙 a TUTTI!)' }
 };
 
 export const BOARDS = {
@@ -103,7 +104,7 @@ export const BOARDS = {
     spaces: [
       { id: 0,  x: 500, y: 865, type: 'start' },
       { id: 1,  x: 375, y: 855, type: 'blue' },
-      { id: 2,  x: 255, y: 815, type: 'blue' },
+      { id: 2,  x: 255, y: 815, type: 'miriam' },
       { id: 3,  x: 165, y: 740, type: 'event' },
       { id: 4,  x: 120, y: 635, type: 'red' },
       { id: 5,  x: 125, y: 520, type: 'shop' },
@@ -167,7 +168,7 @@ export const BOARDS = {
       },
       { id: 6,  x: 120, y: 335, type: 'red' },
       { id: 7,  x: 175, y: 215, type: 'event' },
-      { id: 8,  x: 290, y: 145, type: 'blue' },
+      { id: 8,  x: 290, y: 145, type: 'miriam' },
       { id: 9,  x: 410, y: 195, type: 'duel' },
       { id: 10, x: 500, y: 120, type: 'blue' },
       { id: 11, x: 595, y: 195, type: 'boss' },
@@ -207,7 +208,7 @@ export const BOARDS = {
     spaces: [
       { id: 0,  x: 500, y: 875, type: 'start' },
       { id: 1,  x: 360, y: 810, type: 'blue' },
-      { id: 2,  x: 200, y: 825, type: 'blue' },
+      { id: 2,  x: 200, y: 825, type: 'miriam' },
       { id: 3,  x: 135, y: 690, type: 'shop' },
       { id: 4,  x: 220, y: 565, type: 'event' },
       {

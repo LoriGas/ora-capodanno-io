@@ -1,6 +1,6 @@
 import { sfx } from './audio.js?v=23';
-import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=36';
-import { BoardRenderer } from './boardRenderer.js?v=36';
+import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=37';
+import { BoardRenderer } from './boardRenderer.js?v=37';
 import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=33';
 import { NetworkManager } from './network.js?v=27';
 
@@ -1473,6 +1473,19 @@ async function resolveSpaceEffect(player, space, board) {
         playSfx('fanfare', true);
         showToast(`⛪ Colletta di Don Gianfranco! +5 🪙 a ${player.name} e +10 🪙 all'ultimo (${last?.name})! 🙏`, true);
       }
+      syncAll();
+      break;
+    }
+    case 'miriam': {
+      // MIRIAM VA IN ERASMUS — Gifts coins to EVERYONE!
+      const giftAmt = fever ? 8 : 6;
+      state.players.forEach((p) => {
+        p.coins += giftAmt;
+        p.totalCoinsEarned += giftAmt;
+        triggerBoardFX(p.space, `✈️ +${giftAmt} 🪙!`, '#00f5d4');
+      });
+      playSfx('fanfare', true);
+      showToast(`✈️ MIRIAM VA IN ERASMUS! Saluti dall'estero: +${giftAmt} 🪙 a TUTTI! 🥂🎓`, true);
       syncAll();
       break;
     }
