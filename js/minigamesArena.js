@@ -12,7 +12,7 @@ import {
   getCheckerTexture,
   getLavaTexture,
   Particles3D
-} from './minigamesCore.js?v=31';
+} from './minigamesCore.js?v=32';
 
 // ============================================================
 // 1. AUTOSCONTRO 3D — Pinball Bumpers + Giant/Turbo Power-Ups + Sudden Death

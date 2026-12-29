@@ -93,7 +93,7 @@ export function getArenaScale(playerCount) {
 // ============================================================
 // SHARED THREE.JS SCENE WITH SHADOWS, SKYBOX, COUNTDOWN & FREEZE
 // ============================================================
-export function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov = 54 } = {}) {
+export function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov = 54, autoFollow = true } = {}) {
   let rect = arenaEl.getBoundingClientRect();
   let W = Math.max(1, rect.width || 360);
   let H = Math.max(1, rect.height || 520);
@@ -106,6 +106,7 @@ export function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov 
     const aspect = w / Math.max(1, h);
     if (aspect > 1.7) return Math.min(68, fov + 5);
     if (aspect > 1.15) return Math.min(64, fov + 2);
+    if (aspect < 0.65) return Math.min(68, fov + 6);
     return fov;
   };
   const camera = new THREE.PerspectiveCamera(calcFov(W, H), W / H, 0.1, 200);
@@ -172,11 +173,41 @@ export function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov 
   scene.add(bgStars);
 
   let shakeMag = 0;
+  let homeCam = null;
+  let camFocusX = 0;
+  let camFocusY = 0;
+  let camFocusZ = 0;
+  const trackedMe = { x: 0, y: 0, z: 0, active: false };
+
   function triggerShake(mag = 0.45) {
     shakeMag = Math.max(shakeMag, mag);
   }
   function renderWithShake(dt) {
     bgStars.rotation.y += dt * 0.04;
+
+    // Smoothly keep the player's avatar centered in portrait & gently tracked in landscape!
+    if (autoFollow) {
+      if (!homeCam) {
+        homeCam = { x: camera.position.x, z: camera.position.z };
+      }
+      const isPortrait = W < H;
+      const fx = isPortrait ? 0.82 : 0.32;
+      const fz = isPortrait ? 0.52 : 0.22;
+      const tgtX = trackedMe.active ? trackedMe.x * fx : 0;
+      const tgtY = trackedMe.active ? Math.max(-8, Math.min(2, trackedMe.y * 0.5)) : 0;
+      const tgtZ = trackedMe.active ? trackedMe.z * fz : 0;
+      const lerp = Math.min(1, dt * 6.5);
+      camFocusX += (tgtX - camFocusX) * lerp;
+      camFocusY += (tgtY - camFocusY) * lerp;
+      camFocusZ += (tgtZ - camFocusZ) * lerp;
+
+      camera.position.x = homeCam.x + camFocusX;
+      camera.position.z = homeCam.z + camFocusZ;
+      camera.lookAt(camFocusX, camFocusY, camFocusZ + 0.4);
+      camera.updateMatrixWorld();
+      trackedMe.active = false;
+    }
+
     if (shakeMag > 0.02) {
       const ox = camera.position.x;
       const oy = camera.position.y;
@@ -262,6 +293,12 @@ export function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov 
 
   const labels = new Map();
   function updateLabel(id, name, isMe, worldPos, visible = true) {
+    if (isMe && visible) {
+      trackedMe.x = worldPos.x;
+      trackedMe.y = worldPos.y;
+      trackedMe.z = worldPos.z;
+      trackedMe.active = true;
+    }
     let el = labels.get(id);
     if (!el) {
       el = document.createElement('div');

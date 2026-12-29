@@ -13,14 +13,14 @@ import {
   getCheckerTexture,
   getRoadTexture,
   Particles3D
-} from './minigamesCore.js?v=31';
+} from './minigamesCore.js?v=32';
 
 // ============================================================
 // 8. GARA DRIFT PvP 3D — Moving Traffic + Jump Ramps + Manual Nitro Button!
 // ============================================================
 export function startRacePvP3D(arenaEl, cfg) {
   const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
-  const { scene, camera, tickCountdown, showBanner, setHudPill, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x0e0324, fogDensity: 0.015, fov: 62 });
+  const { scene, camera, tickCountdown, showBanner, setHudPill, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x0e0324, fogDensity: 0.015, fov: 62, autoFollow: false });
   const fx = new Particles3D(scene);
 
   const s = getArenaScale(roster.length);
@@ -259,8 +259,8 @@ export function startRacePvP3D(arenaEl, cfg) {
 
     camera.fov += ((me.boost > 0 ? 75 : 62) - camera.fov) * dt * 6;
     camera.updateProjectionMatrix();
-    camera.position.set(me.x * 0.45, 5.2 + me.y * 0.5, me.z + 8.5);
-    camera.lookAt(me.x * 0.3, 0.8 + me.y * 0.3, me.z - 12);
+    camera.position.set(me.x * 0.82, 5.2 + me.y * 0.5, me.z + 8.5);
+    camera.lookAt(me.x * 0.72, 0.8 + me.y * 0.3, me.z - 12);
 
     for (const r of racers) {
       r.mesh.position.set(r.x, r.y, r.z);
@@ -287,7 +287,7 @@ export function startRacePvP3D(arenaEl, cfg) {
 // ============================================================
 export function startRedLight3D(arenaEl, cfg) {
   const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
-  const { scene, camera, tickCountdown, showBanner, setHudPill, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x100426, fogDensity: 0.012, fov: 56 });
+  const { scene, camera, tickCountdown, showBanner, setHudPill, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x100426, fogDensity: 0.012, fov: 56, autoFollow: false });
   const fx = new Particles3D(scene);
 
   const s = getArenaScale(roster.length);
@@ -474,8 +474,8 @@ export function startRedLight3D(arenaEl, cfg) {
     robot.rotation.y += ((lightState === 'red' ? 0 : Math.PI) - robot.rotation.y) * Math.min(1, dt * 14);
 
     const me = fighters.find((f) => f.isMe) || fighters[0];
-    camera.position.set(me.x * 0.35, 8.2, me.z + 11.5);
-    camera.lookAt(me.x * 0.25, 1.5, me.z - 10);
+    camera.position.set(me.x * 0.82, 8.2, me.z + 11.5);
+    camera.lookAt(me.x * 0.72, 1.5, me.z - 10);
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, 0, f.z);
@@ -504,7 +504,7 @@ export function startRedLight3D(arenaEl, cfg) {
 // ============================================================
 export function startFallGauntlet3D(arenaEl, cfg) {
   const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
-  const { scene, camera, tickCountdown, showBanner, setHudPill, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x130430, fogDensity: 0.014, fov: 60 });
+  const { scene, camera, tickCountdown, showBanner, setHudPill, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x130430, fogDensity: 0.014, fov: 60, autoFollow: false });
   const fx = new Particles3D(scene);
 
   const s = getArenaScale(roster.length);
@@ -749,8 +749,8 @@ export function startFallGauntlet3D(arenaEl, cfg) {
     const myRank = sorted.findIndex((r) => r.id === me.id) + 1;
     setHudPill(`🌊 POSIZIONE: ${myRank}° / ${fighters.length}`, myRank === 1 ? '#ffd60a' : '#00f5d4', '#090314');
 
-    camera.position.set(me.x * 0.4, 7.2, me.z + 10.5);
-    camera.lookAt(me.x * 0.3, 1.0, me.z - 10);
+    camera.position.set(me.x * 0.82, 7.2, me.z + 10.5);
+    camera.lookAt(me.x * 0.72, 1.0, me.z - 10);
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, f.y, f.z);

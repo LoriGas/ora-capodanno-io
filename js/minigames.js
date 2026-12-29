@@ -7,7 +7,7 @@ import {
   startHotPotato3D,
   startJumpClub3D,
   startPaintWar3D
-} from './minigamesArena.js?v=31';
+} from './minigamesArena.js?v=32';
 import {
   startFallGauntlet3D,
   startRacePvP3D,
@@ -17,13 +17,13 @@ import {
   startSoccerChaos3D,
   startTiltPlatform3D,
   startTreasureBrawl3D
-} from './minigamesAction.js?v=31';
+} from './minigamesAction.js?v=32';
 import {
   startBombKick3D,
   startBookSquirm3D,
   startHotRope3D,
   startPushyPenguins3D
-} from './minigamesParty.js?v=31';
+} from './minigamesParty.js?v=32';
 
 export const MINIGAMES = [
   {
