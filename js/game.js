@@ -592,6 +592,17 @@ function sleep(ms) {
 // HOME, ARCADE & LOBBY
 // ============================================================
 function initHome() {
+  // Prevent iOS Safari pinch-to-zoom & double-tap zoom during frantic multi-touch gameplay
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
+    document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  });
+  document.addEventListener('dblclick', (e) => {
+    if (e.target && e.target.tagName !== 'INPUT') e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+
   el.inputName.value = localStorage.getItem('sf_name') || '';
 
   el.avatarGrid.innerHTML = '';
