@@ -592,7 +592,7 @@ function sleep(ms) {
 // HOME, ARCADE & LOBBY
 // ============================================================
 function initHome() {
-  // Prevent iOS Safari pinch-to-zoom & double-tap zoom during frantic multi-touch gameplay
+  // Prevent pinch-to-zoom & double-tap zoom on ALL devices (iOS, Android, iPad, desktop trackpad)
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
     document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
   });
@@ -601,6 +601,18 @@ function initHome() {
   }, { passive: false });
   document.addEventListener('touchmove', (e) => {
     if (e.touches && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  let lastTouchEndTs = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    const isInteractive = e.target && e.target.closest('button, input, a, .arcade-card, .avatar-btn, .seg-btn');
+    if (now - lastTouchEndTs < 320 && !isInteractive) {
+      e.preventDefault();
+    }
+    lastTouchEndTs = now;
+  }, { passive: false });
+  document.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) e.preventDefault();
   }, { passive: false });
 
   el.inputName.value = localStorage.getItem('sf_name') || '';
