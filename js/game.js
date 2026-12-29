@@ -2,7 +2,7 @@ import { sfx } from './audio.js?v=23';
 import { AVATARS, getBoard, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=23';
 import { BoardRenderer } from './boardRenderer.js?v=23';
 import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=23';
-import { NetworkManager } from './network.js?v=25';
+import { NetworkManager } from './network.js?v=27';
 
 // ============================================================
 // DOM REFERENCES
