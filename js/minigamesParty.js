@@ -666,13 +666,14 @@ export function startBombKick3D(arenaEl, cfg) {
   const fx = new Particles3D(scene);
 
   const s = getArenaScale(roster.length);
-  const arenaR = 8.8 * s;
+  const baseArenaR = 8.6 * s;
+  let arenaR = baseArenaR;
 
   camera.position.set(0, 17.5 * s, 13.8 * s);
   camera.lookAt(0, 0, 0.5);
 
   const island = new THREE.Mesh(
-    new THREE.CylinderGeometry(arenaR, arenaR * 0.92, 1.2, 8),
+    new THREE.CylinderGeometry(baseArenaR, baseArenaR * 0.92, 1.2, 8),
     new THREE.MeshStandardMaterial({ map: getCheckerTexture('#3b236b', '#27144d', 6), roughness: 0.35 })
   );
   island.position.y = -0.6;
@@ -680,7 +681,7 @@ export function startBombKick3D(arenaEl, cfg) {
   scene.add(island);
 
   const rim = new THREE.Mesh(
-    new THREE.TorusGeometry(arenaR, 0.2, 10, 8),
+    new THREE.TorusGeometry(baseArenaR, 0.22, 10, 8),
     new THREE.MeshStandardMaterial({ color: 0xff5400, emissive: 0xaa2200 })
   );
   rim.rotation.x = Math.PI / 2;
@@ -720,12 +721,18 @@ export function startBombKick3D(arenaEl, cfg) {
     return g;
   }
 
-  const bombs = []; // { mesh, x, z, vx, vz, fuse, kickedBy }
-  function spawnBomb(x, z, vx, vz, fuse = 3.6) {
+  const bombs = []; // { mesh, x, z, vx, vz, fuse, isMega, kickedBy }
+  let bombCounter = 0;
+  function spawnBomb(x, z, vx, vz, fuse = 2.5, isMega = false) {
     const mesh = buildBobomb3D();
     mesh.position.set(x, 0, z);
+    if (isMega) {
+      mesh.scale.setScalar(1.65);
+      const bBody = mesh.getObjectByName('bBody');
+      if (bBody) bBody.material.color.setHex(0x8a0022);
+    }
     scene.add(mesh);
-    bombs.push({ mesh, x, z, vx, vz, fuse, kickedBy: null });
+    bombs.push({ mesh, x, z, vx, vz, fuse, isMega, kickedBy: null });
   }
 
   const fighters = roster.map((p, idx) => {
@@ -787,11 +794,12 @@ export function startBombKick3D(arenaEl, cfg) {
         if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
         const snap = getSnapshot();
         if (snap) {
+          if (snap.r) arenaR = snap.r;
           const sb = snap.bm || [];
-          while (bombs.length < sb.length) spawnBomb(0, 0, 0, 0, 3);
+          while (bombs.length < sb.length) spawnBomb(0, 0, 0, 0, 2.5, false);
           while (bombs.length > sb.length) scene.remove(bombs.pop().mesh);
           sb.forEach((b, i) => {
-            bombs[i].x = b[0]; bombs[i].z = b[1]; bombs[i].fuse = b[2];
+            bombs[i].x = b[0]; bombs[i].z = b[1]; bombs[i].fuse = b[2]; bombs[i].isMega = Boolean(b[3]);
             bombs[i].mesh.position.set(b[0], 0, b[1]);
           });
           for (const sf of snap.f || []) {
@@ -804,19 +812,30 @@ export function startBombKick3D(arenaEl, cfg) {
           }
         }
       } else {
+        // Arena shrinks progressively so players get pushed closer to the edge!
+        arenaR = Math.max(4.6 * s, baseArenaR - (26 - timeLeft) * (0.145 * s));
+
         spawnAcc -= dt;
-        if (spawnAcc <= 0 && bombs.length < Math.round(6 * s)) {
-          spawnAcc = Math.max(0.95, 1.85 - (26 - timeLeft) * 0.035);
+        const maxBombs = Math.round(11 * s);
+        if (spawnAcc <= 0 && bombs.length < maxBombs) {
+          spawnAcc = Math.max(0.45, 1.05 - (26 - timeLeft) * 0.025);
+          bombCounter++;
+          const isMega = bombCounter % 4 === 0;
           const a = Math.random() * Math.PI * 2;
-          spawnBomb(Math.cos(a) * 1.9, Math.sin(a) * 1.9, Math.cos(a) * 8.5, Math.sin(a) * 8.5, 3.4);
+          spawnBomb(
+            Math.cos(a) * 1.9, Math.sin(a) * 1.9,
+            Math.cos(a) * (isMega ? 7.5 : 10.5), Math.sin(a) * (isMega ? 7.5 : 10.5),
+            isMega ? 2.9 : 2.45,
+            isMega
+          );
+          if (isMega) showBanner('🔴 MEGA-BOMBA IN ARRIVO!', '#ff006e');
           sfx.click();
         }
 
-        // Update walking Bob-ombs
+        // Update aggressive walking Bob-ombs + Chain Reactions!
         for (let i = bombs.length - 1; i >= 0; i--) {
           const b = bombs[i];
           b.fuse -= dt;
-          // Gently chase nearest alive player when not freshly kicked!
           if (!b.kickedBy) {
             let near = null, nearD = 999;
             for (const f of fighters) {
@@ -824,33 +843,48 @@ export function startBombKick3D(arenaEl, cfg) {
               const d = Math.hypot(f.x - b.x, f.z - b.z);
               if (d < nearD) { nearD = d; near = f; }
             }
-            if (near && nearD > 0.3) {
-              b.vx += ((near.x - b.x) / nearD) * 7.5 * dt;
-              b.vz += ((near.z - b.z) / nearD) * 7.5 * dt;
+            if (near && nearD > 0.25) {
+              const chaseAccel = b.isMega ? 11.5 : 15.5;
+              b.vx += ((near.x - b.x) / nearD) * chaseAccel * dt;
+              b.vz += ((near.z - b.z) / nearD) * chaseAccel * dt;
+            }
+            // Instant detonation if a low-fuse bomb touches a player!
+            if (b.fuse < 0.85 && near && nearD < (b.isMega ? 1.55 : 1.15)) {
+              b.fuse = 0;
             }
           }
-          b.vx *= Math.pow(0.35, dt); b.vz *= Math.pow(0.35, dt);
+          b.vx *= Math.pow(0.45, dt); b.vz *= Math.pow(0.45, dt);
           b.x += b.vx * dt; b.z += b.vz * dt;
           b.mesh.position.set(b.x, 0, b.z);
 
           // If kicked off the island, dispose harmlessly!
-          if (Math.hypot(b.x, b.z) > arenaR + 1.2) {
+          if (Math.hypot(b.x, b.z) > arenaR + 1.1) {
             scene.remove(b.mesh);
             bombs.splice(i, 1);
             continue;
           }
 
           if (b.fuse <= 0) {
-            fx.burst(b.mesh.position, 0xff5400, 26, 14);
-            triggerShake(0.45);
+            const blastR = b.isMega ? 5.1 : 3.7;
+            fx.burst(b.mesh.position, b.isMega ? 0xff006e : 0xff5400, b.isMega ? 38 : 26, b.isMega ? 18 : 14);
+            triggerShake(b.isMega ? 0.65 : 0.45);
             sfx.boom();
+
+            // Chain reaction: ignite nearby bombs!
+            for (const ob of bombs) {
+              if (ob !== b && ob.fuse > 0.2 && Math.hypot(ob.x - b.x, ob.z - b.z) < blastR) {
+                ob.fuse = 0.18;
+              }
+            }
+
             for (const f of fighters) {
               if (!f.alive) continue;
               const dist = Math.hypot(f.x - b.x, f.z - b.z);
-              if (dist < 3.4) {
+              if (dist < blastR) {
                 const nx = (f.x - b.x) / (dist || 1), nz = (f.z - b.z) / (dist || 1);
-                const force = (1 - dist / 3.4) * 20 + 10;
+                const force = ((1 - dist / blastR) * 28 + 20) * (b.isMega ? 1.45 : 1.0);
                 f.vx += nx * force; f.vz += nz * force;
+                f.stun = 0.35;
                 if (b.kickedBy && b.kickedBy !== f.id) {
                   const kicker = fighters.find((x) => x.id === b.kickedBy);
                   if (kicker) {
@@ -858,7 +892,7 @@ export function startBombKick3D(arenaEl, cfg) {
                     if (kicker.isMe) showBanner(`💣 BOMBA A SEGNO! +12`, '#ffd60a');
                   }
                 }
-                if (f.isMe) sfx.vibrate(50);
+                if (f.isMe) sfx.vibrate(55);
               }
             }
             scene.remove(b.mesh);
@@ -874,6 +908,7 @@ export function startBombKick3D(arenaEl, cfg) {
           if (!f.alive) { f.x += f.vx * dt; f.z += f.vz * dt; f.vy -= 22 * dt; f.y += f.vy * dt; continue; }
           if (tick) f.score += 2;
           if (f.kickCd > 0) f.kickCd -= dt;
+          if (f.stun > 0) f.stun -= dt;
           if (f.isMe) gamepad.setActionCooling(f.kickCd > 0);
 
           let ix = 0, iz = 0, wantKick = false;
@@ -882,32 +917,32 @@ export function startBombKick3D(arenaEl, cfg) {
             const ri = remoteInputs.get(f.id);
             if (ri) { ix = ri.ix; iz = ri.iz; wantKick = ri.dash; ri.dash = false; }
           } else {
-            // Bot kicks nearby bombs away or runs from blinking ones!
-            const nearB = bombs.find((b) => Math.hypot(b.x - f.x, b.z - f.z) < 3.0);
+            const nearB = bombs.find((b) => Math.hypot(b.x - f.x, b.z - f.z) < 3.6);
             if (nearB) {
               const dx = f.x - nearB.x, dz = f.z - nearB.z, d = Math.hypot(dx, dz) || 1;
-              if (d < 2.0 && f.kickCd <= 0) wantKick = true;
-              ix = (dx / d) * 0.92; iz = (dz / d) * 0.92;
+              if (d < 2.2 && f.kickCd <= 0) wantKick = true;
+              ix = (dx / d) * 0.94; iz = (dz / d) * 0.94;
             } else {
               const dc = Math.hypot(f.x, f.z) || 1;
-              if (dc > arenaR * 0.6) { ix = (-f.x / dc) * 0.85; iz = (-f.z / dc) * 0.85; }
-              else { ix = -f.z / dc * 0.5; iz = f.x / dc * 0.5; }
+              if (dc > arenaR * 0.55) { ix = (-f.x / dc) * 0.9; iz = (-f.z / dc) * 0.9; }
+              else { ix = -f.z / dc * 0.55; iz = f.x / dc * 0.55; }
             }
           }
 
-          f.vx += ix * 28 * dt; f.vz += iz * 28 * dt;
-          if (wantKick && f.kickCd <= 0) {
-            f.kickCd = 0.85;
+          if (f.stun <= 0) {
+            f.vx += ix * 28 * dt; f.vz += iz * 28 * dt;
+          }
+          if (wantKick && f.kickCd <= 0 && f.stun <= 0) {
+            f.kickCd = 0.72;
             const len = Math.hypot(ix, iz);
             const dx = len > 0.1 ? ix / len : Math.sin(f.mesh.rotation.y);
             const dz = len > 0.1 ? iz / len : Math.cos(f.mesh.rotation.y);
-            f.vx += dx * 11; f.vz += dz * 11;
-            // Kick any nearby Bob-omb!
+            f.vx += dx * 12; f.vz += dz * 12;
             for (const b of bombs) {
               const bd = Math.hypot(b.x - f.x, b.z - f.z);
-              if (bd < 2.35) {
+              if (bd < (b.isMega ? 2.8 : 2.4)) {
                 const bx = (b.x - f.x) / (bd || 1), bz = (b.z - f.z) / (bd || 1);
-                b.vx = bx * 20; b.vz = bz * 20;
+                b.vx = bx * 23; b.vz = bz * 23;
                 b.kickedBy = f.id;
                 fx.burst(b.mesh.position, 0xffd60a, 12, 8);
                 if (f.isMe) { showBanner('💥 BOMBA CALCIATA!', '#ffd60a'); sfx.boom(); sfx.vibrate(22); }
@@ -915,19 +950,33 @@ export function startBombKick3D(arenaEl, cfg) {
             }
           }
 
-          f.vx *= Math.pow(0.11, dt); f.vz *= Math.pow(0.11, dt);
+          const drag = f.stun > 0 ? 0.42 : 0.13;
+          f.vx *= Math.pow(drag, dt); f.vz *= Math.pow(drag, dt);
           f.x += f.vx * dt; f.z += f.vz * dt;
 
-          // Keep out of center turret
           const dc = Math.hypot(f.x, f.z) || 0.01;
           if (dc < 2.0) { f.x = (f.x / dc) * 2.0; f.z = (f.z / dc) * 2.0; }
 
-          if (dc > arenaR + 0.35) {
-            f.alive = false; f.vy = 5;
-            fx.burst(f.mesh.position, 0xff006e, 20, 10);
+          if (dc > arenaR + 0.25) {
+            f.alive = false; f.vy = 6;
+            fx.burst(f.mesh.position, 0xff006e, 22, 11);
             showBanner(`💣 ${f.name} VOLA IN ACQUA!`, '#ff006e');
             sfx.boom();
-            if (f.isMe) sfx.vibrate(60);
+            if (f.isMe) sfx.vibrate(65);
+          }
+        }
+
+        // PvP shoves!
+        for (let i = 0; i < fighters.length; i++) {
+          for (let j = i + 1; j < fighters.length; j++) {
+            const a = fighters[i], b = fighters[j];
+            if (!a.alive || !b.alive) continue;
+            const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+            if (d < 1.38 && d > 0.001) {
+              const nx = dx / d, nz = dz / d;
+              a.vx -= nx * 9; a.vz -= nz * 9;
+              b.vx += nx * 9; b.vz += nz * 9;
+            }
           }
         }
 
@@ -941,20 +990,26 @@ export function startBombKick3D(arenaEl, cfg) {
         if (netAcc >= 0.055) {
           netAcc = 0;
           onBroadcastSnap({
-            bm: bombs.map((b) => [b.x, b.z, b.fuse]),
+            r: arenaR,
+            bm: bombs.map((b) => [b.x, b.z, b.fuse, b.isMega ? 1 : 0]),
             f: fighters.map((f) => ({ id: f.id, x: f.x, y: f.y, z: f.z, a: f.alive, s: f.score }))
           });
         }
       }
     }
 
+    const scaleR = arenaR / baseArenaR;
+    island.scale.set(scaleR, 1, scaleR);
+    rim.scale.set(scaleR, scaleR, 1);
+
     // Visual pulsing on Bob-ombs when fuse is low!
     for (const b of bombs) {
       const body = b.mesh.getObjectByName('bBody');
+      const baseSc = b.isMega ? 1.65 : 1.0;
       if (body) {
-        const urgent = b.fuse < 1.2 && Math.floor(ts / 90) % 2 === 0;
-        body.material.emissive.setHex(urgent ? 0xff2200 : 0x000000);
-        b.mesh.scale.setScalar(b.fuse < 1.0 ? 1 + (1 - b.fuse) * 0.35 : 1);
+        const urgent = b.fuse < 1.0 && Math.floor(ts / 80) % 2 === 0;
+        body.material.emissive.setHex(urgent ? 0xff2200 : b.isMega ? 0x550011 : 0x000000);
+        b.mesh.scale.setScalar(baseSc * (b.fuse < 0.9 ? 1 + (0.9 - b.fuse) * 0.35 : 1));
       }
     }
 

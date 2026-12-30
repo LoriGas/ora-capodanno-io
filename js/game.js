@@ -1,7 +1,7 @@
 import { sfx } from './audio.js?v=23';
 import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=40';
 import { BoardRenderer } from './boardRenderer.js?v=40';
-import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=39';
+import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=41';
 import { NetworkManager } from './network.js?v=38';
 
 // ============================================================

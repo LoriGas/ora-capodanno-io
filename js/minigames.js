@@ -24,7 +24,7 @@ import {
   startBossCannon3D,
   startHotRope3D,
   startPushyPenguins3D
-} from './minigamesParty.js?v=39';
+} from './minigamesParty.js?v=41';
 
 export const MINIGAMES = [
   {
