@@ -17,7 +17,7 @@ import {
   startSoccerChaos3D,
   startTiltPlatform3D,
   startTreasureBrawl3D
-} from './minigamesAction.js?v=38';
+} from './minigamesAction.js?v=44';
 import {
   startBombKick3D,
   startBookSquirm3D,

@@ -234,10 +234,39 @@ export function startRacePvP3D(arenaEl, cfg) {
           r.z -= r.speed * dt;
           r.score = Math.max(0, Math.round(-r.z));
 
+          if (r.bumpCd > 0) r.bumpCd -= dt;
+
           if (r.z <= -trackLen) {
             r.score += 40;
             scheduleFinish(`🏆 ${r.name} VINCE LA GARA!`, finishRace);
             break;
+          }
+        }
+
+        // Car-vs-car PvP collisions (side bumps slow down & push apart!)
+        for (let i = 0; i < racers.length; i++) {
+          for (let j = i + 1; j < racers.length; j++) {
+            const a = racers[i], b = racers[j];
+            if (Math.abs(a.y - b.y) >= 1.0) continue;
+            const dx = b.x - a.x, dz = b.z - a.z;
+            if (Math.abs(dx) < 1.38 && Math.abs(dz) < 2.25) {
+              const dir = dx === 0 ? (i % 2 === 0 ? 1 : -1) : Math.sign(dx);
+              const sep = (1.42 - Math.abs(dx)) * 0.55 + 0.35;
+              a.x = Math.max(-roadW / 2 + 1, Math.min(roadW / 2 - 1, a.x - dir * sep));
+              b.x = Math.max(-roadW / 2 + 1, Math.min(roadW / 2 - 1, b.x + dir * sep));
+              if ((a.bumpCd || 0) <= 0 && (b.bumpCd || 0) <= 0) {
+                a.bumpCd = 0.6; b.bumpCd = 0.6;
+                a.slow = Math.max(a.slow, a.boost > 0 ? 0.25 : 0.52);
+                b.slow = Math.max(b.slow, b.boost > 0 ? 0.25 : 0.52);
+                fx.burst(new THREE.Vector3((a.x + b.x) / 2, 0.6, (a.z + b.z) / 2), 0xffd60a, 12, 8);
+                if (a.isMe || b.isMe) {
+                  triggerShake(0.32);
+                  showBanner('💥 SPORTELLATA!', '#ffd60a');
+                  sfx.click();
+                  sfx.vibrate(25);
+                }
+              }
+            }
           }
         }
 
