@@ -113,25 +113,25 @@ export const BOARDS = {
     spaces: [
       { id: 0,  x: 500, y: 895, type: 'start' },
       { id: 1,  x: 400, y: 890, type: 'blue' },
-      { id: 2,  x: 300, y: 865, type: 'miriam' },
-      { id: 3,  x: 215, y: 815, type: 'blue' },
+      { id: 2,  x: 300, y: 865, type: 'blue' },
+      { id: 3,  x: 215, y: 815, type: 'miriam' },
       { id: 4,  x: 150, y: 740, type: 'event' },
-      { id: 5,  x: 110, y: 650, type: 'red' },
+      { id: 5,  x: 110, y: 650, type: 'blue' },
       { id: 6,  x: 95,  y: 550, type: 'shop' },
       {
         id: 7, x: 115, y: 450, type: 'blue',
         branches: [
-          { to: 8, label: '🛣️ Giro Esterno (Sicuro)' },
-          { to: 26, label: '⚡ Scorciatoia (-8 caselle • 😈!)' }
+          { to: 8, label: '🛣️ Giro Esterno (Blu & Sicuro)' },
+          { to: 26, label: '⚡ Scorciatoia (-8 caselle • 🔴+🎰)' }
         ]
       },
-      { id: 8,  x: 110, y: 345, type: 'sara' },
-      { id: 9,  x: 150, y: 245, type: 'blue' },
+      { id: 8,  x: 110, y: 345, type: 'blue' },
+      { id: 9,  x: 150, y: 245, type: 'sara' },
       { id: 10, x: 225, y: 165, type: 'duel' },
       { id: 11, x: 320, y: 115, type: 'blue' },
       { id: 12, x: 420, y: 95,  type: 'boss' },
-      { id: 13, x: 520, y: 105, type: 'casino' },
-      { id: 14, x: 620, y: 105, type: 'blue' },
+      { id: 13, x: 520, y: 105, type: 'blue' },
+      { id: 14, x: 620, y: 105, type: 'casino' },
       { id: 15, x: 720, y: 135, type: 'event' },
       { id: 16, x: 805, y: 195, type: 'shop' },
       { id: 17, x: 865, y: 280, type: 'blue' },
@@ -139,12 +139,12 @@ export const BOARDS = {
       { id: 19, x: 890, y: 480, type: 'don' },
       { id: 20, x: 880, y: 580, type: 'blue' },
       { id: 21, x: 845, y: 680, type: 'duel' },
-      { id: 22, x: 785, y: 765, type: 'sara' },
+      { id: 22, x: 785, y: 765, type: 'blue' },
       { id: 23, x: 700, y: 830, type: 'blue' },
-      { id: 24, x: 605, y: 875, type: 'event' },
+      { id: 24, x: 605, y: 875, type: 'blue' },
       { id: 25, x: 550, y: 820, type: 'red', next: 0 },
-      // 3-space shortcut cutting across the top of the plaza!
-      { id: 26, x: 285, y: 345, type: 'boss', next: 27, isShortcut: true },
+      // Balanced Risk/Reward shortcut: Red -> Casino -> Event (saves 8 spaces!)
+      { id: 26, x: 285, y: 345, type: 'red', next: 27, isShortcut: true },
       { id: 27, x: 500, y: 280, type: 'casino', next: 28, isShortcut: true },
       { id: 28, x: 715, y: 345, type: 'event', next: 18, isShortcut: true }
     ]
@@ -173,17 +173,17 @@ export const BOARDS = {
       { id: 1,  x: 395, y: 880, type: 'blue' },
       { id: 2,  x: 295, y: 845, type: 'event' },
       { id: 3,  x: 205, y: 785, type: 'duel' },
-      { id: 4,  x: 135, y: 700, type: 'sara' },
+      { id: 4,  x: 135, y: 700, type: 'blue' },
       { id: 5,  x: 100, y: 600, type: 'shop' },
       {
         id: 6, x: 105, y: 495, type: 'blue',
         branches: [
-          { to: 7, label: '🛣️ Giro Esterno (Duelli)' },
-          { to: 26, label: '⚡ Scorciatoia Caos (-8 caselle!)' }
+          { to: 7, label: '🛣️ Giro Esterno (Blu & Shop)' },
+          { to: 26, label: '⚡ Scorciatoia Caos (😈 + ⚔️)' }
         ]
       },
       { id: 7,  x: 105, y: 390, type: 'red' },
-      { id: 8,  x: 135, y: 285, type: 'event' },
+      { id: 8,  x: 135, y: 285, type: 'blue' },
       { id: 9,  x: 200, y: 195, type: 'miriam' },
       { id: 10, x: 290, y: 135, type: 'blue' },
       { id: 11, x: 390, y: 105, type: 'duel' },
@@ -198,12 +198,13 @@ export const BOARDS = {
       { id: 20, x: 830, y: 705, type: 'red' },
       { id: 21, x: 760, y: 790, type: 'event' },
       { id: 22, x: 670, y: 850, type: 'blue' },
-      { id: 23, x: 585, y: 885, type: 'duel' },
+      { id: 23, x: 585, y: 885, type: 'event' },
       { id: 24, x: 545, y: 805, type: 'casino' },
-      { id: 25, x: 455, y: 805, type: 'shop', next: 0 },
+      { id: 25, x: 455, y: 805, type: 'red', next: 0 },
+      // High-risk Chaos shortcut: Boss -> Blue -> Duel (saves 8 spaces!)
       { id: 26, x: 285, y: 350, type: 'boss', next: 27, isShortcut: true },
-      { id: 27, x: 500, y: 285, type: 'duel', next: 28, isShortcut: true },
-      { id: 28, x: 715, y: 350, type: 'sara', next: 17, isShortcut: true }
+      { id: 27, x: 500, y: 285, type: 'blue', next: 28, isShortcut: true },
+      { id: 28, x: 715, y: 350, type: 'duel', next: 17, isShortcut: true }
     ]
   },
   prosecco: {
@@ -231,16 +232,16 @@ export const BOARDS = {
       { id: 2,  x: 300, y: 855, type: 'miriam' },
       { id: 3,  x: 205, y: 800, type: 'blue' },
       { id: 4,  x: 135, y: 715, type: 'shop' },
-      { id: 5,  x: 105, y: 615, type: 'event' },
+      { id: 5,  x: 105, y: 615, type: 'blue' },
       {
         id: 6, x: 100, y: 510, type: 'blue',
         branches: [
-          { to: 7, label: '🛣️ Giro Esterno (Sicuro)' },
-          { to: 26, label: '⚡ Scorciatoia VIP (😈 + 🎒 Shop!)' }
+          { to: 7, label: '🛣️ Giro Esterno (Tante Blu)' },
+          { to: 26, label: '⚡ Scorciatoia VIP (🔴 + 🎒 + 🌲)' }
         ]
       },
       { id: 7,  x: 110, y: 405, type: 'blue' },
-      { id: 8,  x: 150, y: 305, type: 'sara' },
+      { id: 8,  x: 150, y: 305, type: 'event' },
       { id: 9,  x: 220, y: 215, type: 'duel' },
       { id: 10, x: 310, y: 145, type: 'blue' },
       { id: 11, x: 410, y: 105, type: 'shop' },
@@ -250,17 +251,18 @@ export const BOARDS = {
       { id: 15, x: 800, y: 230, type: 'blue' },
       { id: 16, x: 865, y: 320, type: 'boss' },
       { id: 17, x: 895, y: 425, type: 'blue' },
-      { id: 18, x: 890, y: 530, type: 'sara' },
-      { id: 19, x: 860, y: 635, type: 'shop' },
+      { id: 18, x: 890, y: 530, type: 'blue' },
+      { id: 19, x: 860, y: 635, type: 'miriam' },
       { id: 20, x: 805, y: 730, type: 'blue' },
       { id: 21, x: 725, y: 805, type: 'duel' },
       { id: 22, x: 635, y: 855, type: 'casino' },
       { id: 23, x: 560, y: 810, type: 'event' },
       { id: 24, x: 465, y: 790, type: 'blue' },
       { id: 25, x: 420, y: 830, type: 'red', next: 0 },
-      { id: 26, x: 285, y: 345, type: 'boss', next: 27, isShortcut: true },
-      { id: 27, x: 500, y: 280, type: 'miriam', next: 28, isShortcut: true },
-      { id: 28, x: 715, y: 345, type: 'shop', next: 17, isShortcut: true }
+      // Balanced VIP shortcut: Red -> Secret Shop -> Sara nel bosco (saves 8 spaces!)
+      { id: 26, x: 285, y: 345, type: 'red', next: 27, isShortcut: true },
+      { id: 27, x: 500, y: 280, type: 'shop', next: 28, isShortcut: true },
+      { id: 28, x: 715, y: 345, type: 'sara', next: 17, isShortcut: true }
     ]
   }
 };
