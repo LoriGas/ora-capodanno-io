@@ -1699,10 +1699,14 @@ export function startTiltPlatform3D(arenaEl, cfg) {
   border.position.y = -0.42;
   boardGroup.add(border);
 
-  // 2 Rolling Spiked Hazard Boulders!
-  const boulders = [{ x: -2.2, z: -2.2, vx: 0, vz: 0 }, { x: 2.2, z: 2.2, vx: 0, vz: 0 }].map((b) => {
+  // 3 Rolling Spiked Hazard Boulders!
+  const boulders = [
+    { x: -2.4, z: -2.4, vx: 0, vz: 0 },
+    { x: 2.4, z: 2.4, vx: 0, vz: 0 },
+    { x: -2.4, z: 2.4, vx: 0, vz: 0 }
+  ].map((b) => {
     const m = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.92, 0),
+      new THREE.IcosahedronGeometry(0.96, 0),
       new THREE.MeshStandardMaterial({ color: 0xff2a55, emissive: 0x770015, roughness: 0.3 })
     );
     m.position.set(b.x, 0.92, b.z);
@@ -1795,26 +1799,30 @@ export function startTiltPlatform3D(arenaEl, cfg) {
         aliveList.forEach((f) => { avgX += f.x; avgZ += f.z; });
         if (aliveList.length > 0) { avgX /= aliveList.length; avgZ /= aliveList.length; }
 
-        const ramp = Math.min(1, elapsed / 1.6);
-        const waveAmp = Math.min(0.28, 0.14 + elapsed * 0.008) * ramp;
-        const targetTX = Math.sin(elapsed * 1.2) * waveAmp + (avgZ / halfW) * 0.22 * ramp;
-        const targetTZ = Math.cos(elapsed * 0.9) * waveAmp - (avgX / halfW) * 0.22 * ramp;
-        tiltX += (targetTX - tiltX) * Math.min(1, dt * 4);
-        tiltZ += (targetTZ - tiltZ) * Math.min(1, dt * 4);
+        const ramp = Math.min(1, elapsed / 1.3);
+        const waveAmp = Math.min(0.45, 0.22 + elapsed * 0.012) * ramp;
+        const speedMult = 1 + elapsed * 0.025;
+        // Sudden Rogue Wave gust every 5.5s!
+        const gustPhase = elapsed % 5.5;
+        const gust = gustPhase > 4.2 ? Math.sin((gustPhase - 4.2) * Math.PI / 1.3) * 0.16 : 0;
+        const targetTX = Math.sin(elapsed * 1.45 * speedMult) * waveAmp + gust + (avgZ / halfW) * 0.3 * ramp;
+        const targetTZ = Math.cos(elapsed * 1.15 * speedMult) * waveAmp - gust * 0.8 - (avgX / halfW) * 0.3 * ramp;
+        tiltX += (targetTX - tiltX) * Math.min(1, dt * 4.8);
+        tiltZ += (targetTZ - tiltZ) * Math.min(1, dt * 4.8);
 
         scoreAcc += dt;
         const tick = scoreAcc >= 0.25;
         if (tick) scoreAcc = 0;
 
-        const slideX = -Math.sin(tiltZ) * 32;
-        const slideZ = Math.sin(tiltX) * 32;
+        const slideX = -Math.sin(tiltZ) * 52;
+        const slideZ = Math.sin(tiltX) * 52;
 
         for (const b of boulders) {
-          b.vx = (b.vx + slideX * dt) * 0.97;
-          b.vz = (b.vz + slideZ * dt) * 0.97;
+          b.vx = (b.vx + slideX * 1.2 * dt) * 0.98;
+          b.vz = (b.vz + slideZ * 1.2 * dt) * 0.98;
           b.x += b.vx * dt; b.z += b.vz * dt;
-          if (Math.abs(b.x) > halfW - 1.1) { b.x = Math.sign(b.x) * (halfW - 1.1); b.vx *= -0.82; }
-          if (Math.abs(b.z) > halfW - 1.1) { b.z = Math.sign(b.z) * (halfW - 1.1); b.vz *= -0.82; }
+          if (Math.abs(b.x) > halfW - 1.1) { b.x = Math.sign(b.x) * (halfW - 1.1); b.vx *= -0.88; }
+          if (Math.abs(b.z) > halfW - 1.1) { b.z = Math.sign(b.z) * (halfW - 1.1); b.vz *= -0.88; }
         }
 
         for (const f of fighters) {
@@ -1829,21 +1837,21 @@ export function startTiltPlatform3D(arenaEl, cfg) {
             const ri = remoteInputs.get(f.id);
             if (ri) { ix = ri.ix; iz = ri.iz; wantDash = ri.dash; ri.dash = false; }
           } else {
-            const dx = -f.x - slideX * 0.16, dz = -f.z - slideZ * 0.16, len = Math.hypot(dx, dz) || 1;
-            ix = (dx / len) * 0.9; iz = (dz / len) * 0.9;
+            const dx = -f.x - slideX * 0.14, dz = -f.z - slideZ * 0.14, len = Math.hypot(dx, dz) || 1;
+            ix = (dx / len) * 0.85; iz = (dz / len) * 0.85;
           }
 
-          f.vx += (ix * 25 + slideX) * dt;
-          f.vz += (iz * 25 + slideZ) * dt;
+          f.vx += (ix * 24 + slideX) * dt;
+          f.vz += (iz * 24 + slideZ) * dt;
           if (wantDash && f.dashCd <= 0) {
-            f.dashCd = 1.0;
+            f.dashCd = 0.95;
             const len = Math.hypot(ix, iz);
             const dx = len > 0.1 ? ix / len : Math.sin(f.mesh.rotation.y);
             const dz = len > 0.1 ? iz / len : Math.cos(f.mesh.rotation.y);
-            f.vx += dx * 12.5; f.vz += dz * 12.5;
+            f.vx += dx * 14; f.vz += dz * 14;
           }
 
-          f.vx *= Math.pow(0.92, dt * 60); f.vz *= Math.pow(0.92, dt * 60);
+          f.vx *= Math.pow(0.955, dt * 60); f.vz *= Math.pow(0.955, dt * 60);
           f.x += f.vx * dt; f.z += f.vz * dt;
 
           // Edge Star pickup!
@@ -1861,14 +1869,14 @@ export function startTiltPlatform3D(arenaEl, cfg) {
           }
 
           for (const b of boulders) {
-            if (Math.hypot(f.x - b.x, f.z - b.z) < 1.6) {
+            if (Math.hypot(f.x - b.x, f.z - b.z) < 1.65) {
               const dx = f.x - b.x, dz = f.z - b.z, d = Math.hypot(dx, dz) || 1;
-              f.vx += (dx / d) * 14; f.vz += (dz / d) * 14;
-              if (f.isMe) { triggerShake(0.45); sfx.bad(); sfx.vibrate(40); }
+              f.vx += (dx / d) * 20; f.vz += (dz / d) * 20;
+              if (f.isMe) { triggerShake(0.5); sfx.bad(); sfx.vibrate(45); }
             }
           }
 
-          if (Math.abs(f.x) > halfW + 0.3 || Math.abs(f.z) > halfW + 0.3) {
+          if (Math.abs(f.x) > halfW + 0.25 || Math.abs(f.z) > halfW + 0.25) {
             f.alive = false;
             triggerShake(0.35);
             fx.burst(f.mesh.getWorldPosition(new THREE.Vector3()), 0xff006e, 18, 9);
@@ -1884,7 +1892,7 @@ export function startTiltPlatform3D(arenaEl, cfg) {
             const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
             if (d < 1.4 && d > 0.001) {
               const nx = dx / d, nz = dz / d;
-              a.vx -= nx * 7.8; a.vz -= nz * 7.8; b.vx += nx * 7.8; b.vz += nz * 7.8;
+              a.vx -= nx * 12; a.vz -= nz * 12; b.vx += nx * 12; b.vz += nz * 12;
             }
           }
         }
