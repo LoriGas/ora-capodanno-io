@@ -1499,13 +1499,8 @@ export function startBossCannon3D(arenaEl, cfg) {
             if (Math.hypot(ix, iz) > 0.15) f.aimAngle = Math.atan2(ix, iz);
             cannonPivot.rotation.y = f.aimAngle;
             if (wantAct && f.dashCd <= 0) {
-              f.dashCd = 0.42;
-              f.fireCount++;
-              const isSpread = f.fireCount % 3 === 0;
-              const angles = isSpread ? [f.aimAngle - 0.34, f.aimAngle, f.aimAngle + 0.34] : [f.aimAngle];
-              angles.forEach((ang) => {
-                spawnLaser(Math.sin(ang) * 2.2, Math.cos(ang) * 2.2, Math.sin(ang) * 14.5, Math.cos(ang) * 14.5);
-              });
+              f.dashCd = 0.52;
+              spawnLaser(Math.sin(f.aimAngle) * 2.2, Math.cos(f.aimAngle) * 2.2, Math.sin(f.aimAngle) * 14.2, Math.cos(f.aimAngle) * 14.2);
               fx.burst(new THREE.Vector3(Math.sin(f.aimAngle) * 2.4, 1.0, Math.cos(f.aimAngle) * 2.4), 0xff006e, 10, 7);
               sfx.click();
             }
