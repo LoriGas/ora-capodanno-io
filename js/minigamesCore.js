@@ -112,7 +112,7 @@ export function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov 
   const camera = new THREE.PerspectiveCamera(calcFov(W, H), W / H, 0.1, 200);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(W, H);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -131,7 +131,7 @@ export function createScene3D(arenaEl, { bg = 0x11032b, fogDensity = 0.013, fov 
     camera.aspect = W / H;
     camera.fov = calcFov(W, H);
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(W, H, false);
   };
   const resizeObserver = new ResizeObserver(handleResize);

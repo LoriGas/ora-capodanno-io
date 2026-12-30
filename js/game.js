@@ -1,8 +1,8 @@
 import { sfx } from './audio.js?v=23';
 import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=37';
 import { BoardRenderer } from './boardRenderer.js?v=37';
-import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=33';
-import { NetworkManager } from './network.js?v=27';
+import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=38';
+import { NetworkManager } from './network.js?v=38';
 
 // ============================================================
 // DOM REFERENCES
@@ -1684,17 +1684,31 @@ function openMinigameIntroForPlayer(player, mg, showPassLabel = false) {
       isBot: mode === 'local' ? p.id !== player.id : p.isBot
     }));
 
+    // Network bandwidth guards: delta-filter client inputs & cap host snapshot rate (~13 Hz) to prevent 4G bufferbloat!
+    let lastSentInput = { ix: 99, iz: 99, ts: 0 };
+    let lastSnapSentTs = 0;
+
     activeMgHandle = runPvPMinigame(mg.id, el.mgArena, {
       players: arenaPlayers,
       myPlayerId: isSpectator ? '__spectator__' : player.id,
       isAuthority: isAuth,
       onSendInput: (input) => {
         if (mode === 'online' && !isHost && !isSpectator) {
-          net.sendToHost({ type: 'MG_INPUT', playerId: myPlayerId, input });
+          const now = performance.now();
+          const ix = Math.round((Number(input.ix) || 0) * 100) / 100;
+          const iz = Math.round((Number(input.iz) || 0) * 100) / 100;
+          const dash = Boolean(input.dash);
+          const changed = dash || Math.abs(ix - lastSentInput.ix) > 0.04 || Math.abs(iz - lastSentInput.iz) > 0.04;
+          if (!changed && now - lastSentInput.ts < 260) return;
+          lastSentInput = { ix, iz, ts: now };
+          net.sendToHost({ type: 'MG_INPUT', playerId: myPlayerId, input: { ix, iz, dash } });
         }
       },
       onBroadcastSnap: (snap) => {
         if (mode === 'online' && isHost) {
+          const now = performance.now();
+          if (now - lastSnapSentTs < 76) return;
+          lastSnapSentTs = now;
           broadcastEvent('MG_SNAP', { snap });
         }
       },

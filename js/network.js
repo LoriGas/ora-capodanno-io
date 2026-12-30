@@ -113,7 +113,9 @@ export class NetworkManager {
   _publish(topic, obj, opts = {}) {
     if (!this.client || !this.client.connected) return;
     try {
-      const payload = obj === '' ? '' : JSON.stringify(obj);
+      const payload = obj === '' ? '' : JSON.stringify(obj, (_k, v) => (
+        typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v
+      ));
       this.client.publish(topic, payload, { qos: 0, ...opts });
     } catch {}
   }
@@ -159,7 +161,10 @@ export class NetworkManager {
         return;
       }
       if (isNew) this.onPeerJoin(peerId);
-      if (env.data.type === '__PING') return;
+      if (env.data.type === '__PING') {
+        if (env.data.t) this.sendToPeer(peerId, { type: '__PONG', t: env.data.t });
+        return;
+      }
       this.onMessage(peerId, env.data);
     });
 
@@ -263,6 +268,12 @@ export class NetworkManager {
       try { env = JSON.parse(buf.toString()); } catch { return; }
       if (!env || !env.data) return;
       if (env.data.type === '__HOST_PING') return;
+      if (env.data.type === '__PONG' && env.data.t) {
+        const rtt = Math.max(1, Date.now() - env.data.t);
+        const dot = rtt < 120 ? '🟢' : rtt < 260 ? '🟡' : '🔴';
+        this.onStatus(`${dot} Connesso a ${this.roomCode} (${rtt} ms)`);
+        return;
+      }
       if (env.data.type === '__HOST_CLOSED') {
         this.onStatus('🔴 Il Boss ha chiuso la baracca.');
         this.onPeerLeave('host');
@@ -280,7 +291,7 @@ export class NetworkManager {
     });
 
     this.heartbeatId = setInterval(() => {
-      this.sendToHost({ type: '__PING' });
+      this.sendToHost({ type: '__PING', t: Date.now() });
     }, 4500);
 
     this.onStatus(`🟢 Connesso alla baracca ${this.roomCode}`);
