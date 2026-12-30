@@ -183,7 +183,7 @@ export class NetworkManager {
       this.broadcast({ type: '__HOST_PING' });
       const now = Date.now();
       for (const [pid, meta] of this.clients.entries()) {
-        if (now - meta.lastSeen > 26000) {
+        if (now - meta.lastSeen > 36000) {
           this.clients.delete(pid);
           this.onPeerLeave(pid);
         }
@@ -285,10 +285,26 @@ export class NetworkManager {
     client.on('reconnect', () => {
       this.onStatus('🟡 Riconnessione in corso...');
     });
+    let hasConnectedOnce = false;
     client.on('connect', () => {
       client.subscribe([bcastTopic, directTopic]);
       this.onStatus(`🟢 Connesso alla baracca ${this.roomCode}`);
+      if (hasConnectedOnce) {
+        // Auto-resync state after temporary 4G/Wi-Fi drop!
+        this.sendToHost({ type: '__SYNC_REQ' });
+      }
+      hasConnectedOnce = true;
     });
+
+    // Also request instant state sync when returning from background/WhatsApp on mobile
+    this._visHandler = () => {
+      if (!document.hidden && this.client && this.client.connected && !this.isHost) {
+        this.sendToHost({ type: '__SYNC_REQ' });
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this._visHandler);
+    }
 
     this.heartbeatId = setInterval(() => {
       this.sendToHost({ type: '__PING', t: Date.now() });
@@ -326,6 +342,10 @@ export class NetworkManager {
     if (this.publicAnnounceId) {
       clearInterval(this.publicAnnounceId);
       this.publicAnnounceId = null;
+    }
+    if (this._visHandler && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this._visHandler);
+      this._visHandler = null;
     }
     if (this.client && this.roomCode) {
       if (this.isHost) {

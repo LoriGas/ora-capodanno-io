@@ -2,7 +2,7 @@ import { sfx } from './audio.js?v=23';
 import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=40';
 import { BoardRenderer } from './boardRenderer.js?v=40';
 import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=41';
-import { NetworkManager } from './network.js?v=38';
+import { NetworkManager } from './network.js?v=42';
 
 // ============================================================
 // DOM REFERENCES
@@ -125,6 +125,30 @@ let toastTimer = null;
 let activeMgHandle = null;
 let pendingModalResolver = null;
 let confettiStop = null;
+let wakeLockSentinel = null;
+
+async function acquireWakeLock() {
+  if (!navigator.wakeLock || wakeLockSentinel) return;
+  try {
+    wakeLockSentinel = await navigator.wakeLock.request('screen');
+    wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+  } catch {}
+}
+
+function releaseWakeLock() {
+  if (wakeLockSentinel) {
+    try { wakeLockSentinel.release(); } catch {}
+    wakeLockSentinel = null;
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (screens.lobby.classList.contains('active') || screens.board.classList.contains('active') || screens.minigame.classList.contains('active'))) {
+      acquireWakeLock();
+    }
+  });
+}
 
 let state = createInitialState();
 
@@ -244,6 +268,14 @@ function broadcastEvent(type, payload = {}) {
 
 function handleHostReceive(peerId, msg) {
   switch (msg.type) {
+    case '__SYNC_REQ': {
+      // Client returned from 4G drop or background: resend fresh state immediately!
+      net.sendToPeer(peerId, { type: 'STATE_SYNC', state });
+      if (state.phase === 'minigame' && state.lastMinigameId) {
+        net.sendToPeer(peerId, { type: 'MG_GO', mgId: state.lastMinigameId });
+      }
+      break;
+    }
     case 'HELLO': {
       const joinName = (msg.name || 'Giocatore').slice(0, 12);
       const joinAvatar = msg.avatar || '🐸';
@@ -458,6 +490,12 @@ function showScreen(name) {
     boardRenderer.start();
   } else if (boardRenderer) {
     boardRenderer.stop();
+  }
+  // Keep phone screen awake during Lobby, Board, and Minigames!
+  if (name === 'lobby' || name === 'board' || name === 'minigame') {
+    acquireWakeLock();
+  } else if (name === 'home') {
+    releaseWakeLock();
   }
   // Switch upbeat Mario Party background music per screen!
   if (name === 'home' || name === 'public' || name === 'arcade' || name === 'lobby') {
