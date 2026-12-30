@@ -1,4 +1,4 @@
-import { getBoard, getNextSpaceIndices, SPACE_STYLE } from './boardData.js?v=37';
+import { getBoard, getNextSpaceIndices, SPACE_STYLE } from './boardData.js?v=39';
 
 export class BoardRenderer {
   constructor(canvas, { onSpaceClick } = {}) {
@@ -391,8 +391,9 @@ export class BoardRenderer {
 
     for (const space of board.spaces) {
       const style = SPACE_STYLE[space.type] || SPACE_STYLE.blue;
-      const r = space.type === 'start' ? 37 : 31;
+      const r = space.type === 'start' ? 32 : 26;
       const isActiveSpace = activePlayer && activePlayer.space === space.id;
+      const hasMine = Boolean(this.state?.mines && this.state.mines[space.id]);
 
       // 3D Extruded Pedestal Bottom
       ctx.fillStyle = '#090314';
@@ -436,10 +437,19 @@ export class BoardRenderer {
 
       // Space Icon / Text
       ctx.fillStyle = space.type === 'start' ? '#161036' : '#ffffff';
-      ctx.font = style.icon.length > 2 ? '800 20px Nunito, sans-serif' : '800 22px Fredoka, sans-serif';
+      ctx.font = style.icon.length > 2 ? '800 18px Nunito, sans-serif' : '800 20px Fredoka, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(style.icon, space.x, space.y + 1);
+
+      // Draw pulsing Mine trap badge if someone placed a Mine on this space!
+      if (hasMine) {
+        const pulse = Math.sin(this.time * 8) * 2.5;
+        ctx.save();
+        ctx.font = '20px sans-serif';
+        ctx.fillText('💣', space.x + r * 0.72, space.y - r * 0.72 + pulse);
+        ctx.restore();
+      }
     }
   }
 

@@ -1254,3 +1254,306 @@ export function startHotRope3D(arenaEl, cfg) {
   rafId = requestAnimationFrame(loop);
   return cleanup;
 }
+
+// ============================================================
+// 21. BOSS 1 CONTRO TUTTI 3D — Mario Party 1-vs-All Laser Cannon Boss!
+// One Giant Boss in the center fires spread lasers while everyone else survives & grabs crystals!
+// ============================================================
+export function startBossCannon3D(arenaEl, cfg) {
+  const { roster, myPlayerId, isAuthority, remoteInputs, getSnapshot, onSendInput, onBroadcastSnap, onTimer, onScore, onFinish } = cfg;
+  const { scene, camera, tickCountdown, showBanner, setHudPill, setSpectator, updateLabel, triggerShake, renderWithShake, isFinishing, scheduleFinish, dispose } = createScene3D(arenaEl, { bg: 0x160322, fogDensity: 0.011, fov: 54 });
+  const fx = new Particles3D(scene);
+
+  const s = getArenaScale(roster.length);
+  const arenaR = 9.4 * s;
+  camera.position.set(0, 18.2 * s, 14.2 * s);
+  camera.lookAt(0, 0, 0.5);
+
+  const floor = new THREE.Mesh(
+    new THREE.CylinderGeometry(arenaR, arenaR * 0.96, 1.2, 42),
+    new THREE.MeshStandardMaterial({ map: getCheckerTexture('#2e104d', '#1c0833', 7), roughness: 0.35 })
+  );
+  floor.position.y = -0.6;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Center Boss Pedestal + Rotating Laser Cannon Barrel
+  const pedestal = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.1, 2.4, 0.65, 20),
+    new THREE.MeshStandardMaterial({ color: 0xff006e, emissive: 0x66002b, metalness: 0.6, roughness: 0.2 })
+  );
+  pedestal.position.y = 0.32;
+  scene.add(pedestal);
+
+  const cannonPivot = new THREE.Group();
+  cannonPivot.position.y = 1.05;
+  const barrel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.34, 0.44, 2.6, 12),
+    new THREE.MeshStandardMaterial({ color: 0xffd60a, emissive: 0xaa5500, metalness: 0.85, roughness: 0.15 })
+  );
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.z = 1.35;
+  cannonPivot.add(barrel);
+  scene.add(cannonPivot);
+
+  // Collectible Bonus Crystal (+5 pt) for survivors
+  const crystal = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.68),
+    new THREE.MeshStandardMaterial({ color: 0x00f5d4, emissive: 0x008877, metalness: 0.6 })
+  );
+  crystal.position.set(5.5, 0.95, 0);
+  scene.add(crystal);
+
+  // Pick Boss (first player in roster or random in authority; synced via snapshot!)
+  let bossIdx = Math.floor(Math.random() * roster.length);
+  const fighters = roster.map((p, idx) => {
+    const isBoss = idx === bossIdx;
+    const isMe = p.id === myPlayerId;
+    const mesh = buildFighter3D(colorToHex(p.color), isMe);
+    const a = (idx / Math.max(1, roster.length)) * Math.PI * 2;
+    const rad = isBoss ? 0 : 6.4 * s;
+    mesh.position.set(Math.cos(a) * rad, isBoss ? 0.65 : 0, Math.sin(a) * rad);
+    scene.add(mesh);
+    return {
+      id: p.id, name: p.name, isBot: Boolean(p.isBot), isMe, isBoss, mesh,
+      x: mesh.position.x, y: mesh.position.y, z: mesh.position.z,
+      vx: 0, vy: 0, vz: 0, dashCd: 0, fireCount: 0, aimAngle: 0, alive: true, score: 0
+    };
+  });
+
+  const lasers = [];
+  const laserGeo = new THREE.SphereGeometry(0.55, 10, 10);
+  const laserMat = new THREE.MeshStandardMaterial({ color: 0xff006e, emissive: 0xff0055, emissiveIntensity: 1.0 });
+  function spawnLaser(x, z, vx, vz) {
+    const m = new THREE.Mesh(laserGeo, laserMat);
+    m.position.set(x, 0.9, z);
+    scene.add(m);
+    lasers.push({ mesh: m, x, z, vx, vz, life: 1.6 });
+  }
+
+  let myInput = { ix: 0, iz: 0, dash: false };
+  let timeLeft = 24;
+  let scoreAcc = 0;
+  let netAcc = 0;
+  let stopped = false;
+  let lastTs = performance.now();
+  let rafId = null;
+
+  const amIBoss = Boolean(fighters[bossIdx]?.isMe);
+  onScore(0);
+  onTimer(timeLeft);
+
+  const gamepad = createTouchGamepad(arenaEl, {
+    showJoystick: true,
+    actionLabel: amIBoss ? '🔥 SPARA!' : '💥 SCATTO!',
+    onInput: (ix, iz) => { myInput.ix = ix; myInput.iz = iz; },
+    onAction: () => { myInput.dash = true; sfx.dash(); sfx.vibrate(18); }
+  });
+
+  function cleanup() { stopped = true; cancelAnimationFrame(rafId); gamepad.destroy(); dispose(); }
+  function finishGame() {
+    cleanup();
+    const map = {};
+    fighters.forEach((f) => { map[f.id] = Math.round(f.score); });
+    const me = fighters.find((f) => f.id === myPlayerId);
+    onFinish(me ? Math.round(me.score) : 0, map);
+  }
+
+  function loop(ts) {
+    if (stopped) return;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    crystal.rotation.y += 4 * dt;
+    crystal.position.y = 0.95 + Math.sin(ts * 0.007) * 0.2;
+
+    const counting = tickCountdown(dt);
+    if (counting) myInput.dash = false;
+
+    if (!counting && !isFinishing()) {
+      timeLeft = Math.max(0, timeLeft - dt);
+      onTimer(Math.ceil(timeLeft));
+
+      if (!isAuthority) {
+        netAcc += dt;
+        if (netAcc >= 0.045 || myInput.dash) { netAcc = 0; onSendInput({ ix: myInput.ix, iz: myInput.iz, dash: myInput.dash }); myInput.dash = false; }
+        const snap = getSnapshot();
+        if (snap) {
+          if (typeof snap.bi === 'number' && snap.bi !== bossIdx) {
+            bossIdx = snap.bi;
+            fighters.forEach((f, idx) => { f.isBoss = idx === bossIdx; });
+          }
+          if (snap.ba != null) cannonPivot.rotation.y = snap.ba;
+          if (snap.cx != null) crystal.position.set(snap.cx, 0.95, snap.cz);
+          const sl = snap.ls || [];
+          while (lasers.length < sl.length) spawnLaser(0, 0, 0, 0);
+          while (lasers.length > sl.length) scene.remove(lasers.pop().mesh);
+          sl.forEach((lb, i) => { lasers[i].mesh.position.set(lb[0], 0.9, lb[1]); });
+          for (const sf of snap.f || []) {
+            const f = fighters.find((x) => x.id === sf.id);
+            if (f) {
+              const nx = f.x + (sf.x - f.x) * 0.5, nz = f.z + (sf.z - f.z) * 0.5;
+              f.vx = (nx - f.x) / Math.max(0.016, dt); f.vz = (nz - f.z) / Math.max(0.016, dt);
+              f.x = nx; f.y += (sf.y - f.y) * 0.5; f.z = nz; f.alive = sf.a; f.score = sf.s;
+            }
+          }
+        }
+      } else {
+        scoreAcc += dt;
+        const tick = scoreAcc >= 0.35;
+        if (tick) scoreAcc = 0;
+
+        const boss = fighters[bossIdx];
+        for (const f of fighters) {
+          if (f.dashCd > 0) f.dashCd -= dt;
+          if (f.isMe) gamepad.setActionCooling(f.dashCd > 0);
+
+          let ix = 0, iz = 0, wantAct = false;
+          if (f.id === myPlayerId) { ix = myInput.ix; iz = myInput.iz; wantAct = myInput.dash; myInput.dash = false; }
+          else if (!f.isBot) {
+            const ri = remoteInputs.get(f.id);
+            if (ri) { ix = ri.ix; iz = ri.iz; wantAct = ri.dash; ri.dash = false; }
+          } else if (f.isBoss) {
+            // Boss AI aims at nearest alive survivor and fires!
+            let near = null, nearD = 999;
+            for (const o of fighters) {
+              if (!o.isBoss && o.alive) {
+                const d = Math.hypot(o.x, o.z);
+                if (d < nearD) { nearD = d; near = o; }
+              }
+            }
+            if (near) {
+              ix = near.x / (nearD || 1);
+              iz = near.z / (nearD || 1);
+              if (f.dashCd <= 0) wantAct = true;
+            }
+          } else if (f.alive) {
+            // Survivor AI orbits arena, dodges incoming lasers, grabs crystal!
+            const nearL = lasers.find((l) => Math.hypot(l.x - f.x, l.z - f.z) < 3.5);
+            if (nearL) {
+              const dx = f.x - nearL.x, dz = f.z - nearL.z, d = Math.hypot(dx, dz) || 1;
+              ix = (dx / d) * 0.95; iz = (dz / d) * 0.95;
+            } else {
+              const dx = crystal.position.x - f.x, dz = crystal.position.z - f.z, d = Math.hypot(dx, dz) || 1;
+              ix = (dx / d) * 0.82; iz = (dz / d) * 0.82;
+            }
+          }
+
+          if (f.isBoss) {
+            f.x = 0; f.y = 0.65; f.z = 0;
+            if (Math.hypot(ix, iz) > 0.15) f.aimAngle = Math.atan2(ix, iz);
+            cannonPivot.rotation.y = f.aimAngle;
+            if (wantAct && f.dashCd <= 0) {
+              f.dashCd = 0.42;
+              f.fireCount++;
+              const isSpread = f.fireCount % 3 === 0;
+              const angles = isSpread ? [f.aimAngle - 0.34, f.aimAngle, f.aimAngle + 0.34] : [f.aimAngle];
+              angles.forEach((ang) => {
+                spawnLaser(Math.sin(ang) * 2.2, Math.cos(ang) * 2.2, Math.sin(ang) * 14.5, Math.cos(ang) * 14.5);
+              });
+              fx.burst(new THREE.Vector3(Math.sin(f.aimAngle) * 2.4, 1.0, Math.cos(f.aimAngle) * 2.4), 0xff006e, 10, 7);
+              sfx.click();
+            }
+          } else {
+            if (!f.alive) { f.x += f.vx * dt; f.z += f.vz * dt; f.vy -= 22 * dt; f.y += f.vy * dt; continue; }
+            if (tick) f.score += 2;
+
+            f.vx += ix * 28 * dt; f.vz += iz * 28 * dt;
+            if (wantAct && f.dashCd <= 0) {
+              f.dashCd = 1.05;
+              const len = Math.hypot(ix, iz);
+              const dx = len > 0.1 ? ix / len : Math.sin(f.mesh.rotation.y);
+              const dz = len > 0.1 ? iz / len : Math.cos(f.mesh.rotation.y);
+              f.vx += dx * 15; f.vz += dz * 15;
+              fx.burst(f.mesh.position, 0x00f5d4, 7, 5);
+            }
+            f.vx *= Math.pow(0.09, dt); f.vz *= Math.pow(0.09, dt);
+            f.x += f.vx * dt; f.z += f.vz * dt;
+
+            const dc = Math.hypot(f.x, f.z) || 0.01;
+            if (dc < 2.85) { f.x = (f.x / dc) * 2.85; f.z = (f.z / dc) * 2.85; }
+            else if (dc > arenaR - 0.65) { f.x = (f.x / dc) * (arenaR - 0.65); f.z = (f.z / dc) * (arenaR - 0.65); }
+
+            if (Math.hypot(f.x - crystal.position.x, f.z - crystal.position.z) < 1.35) {
+              f.score += 5;
+              fx.burst(crystal.position, 0x00f5d4, 14, 8);
+              if (f.isMe) { showBanner('💎 CRISTALLO +5!', '#00f5d4'); sfx.star(); }
+              const na = Math.random() * Math.PI * 2, nr = 3.8 + Math.random() * (arenaR - 4.8);
+              crystal.position.set(Math.cos(na) * nr, 0.95, Math.sin(na) * nr);
+            }
+          }
+        }
+
+        // Update Boss lasers
+        for (let i = lasers.length - 1; i >= 0; i--) {
+          const l = lasers[i];
+          l.x += l.vx * dt; l.z += l.vz * dt; l.life -= dt;
+          l.mesh.position.set(l.x, 0.9, l.z);
+          let hit = false;
+          for (const f of fighters) {
+            if (f.isBoss || !f.alive) continue;
+            if (Math.hypot(f.x - l.x, f.z - l.z) < 1.15) {
+              hit = true;
+              f.alive = false;
+              f.vy = 9; f.vx = l.vx * 0.85; f.vz = l.vz * 0.85;
+              boss.score += 18;
+              fx.burst(f.mesh.position, 0xff006e, 22, 12);
+              showBanner(`🤖 ${boss.name} ELIMINA ${f.name}!`, '#ff006e');
+              triggerShake(0.45);
+              sfx.boom();
+              if (f.isMe) sfx.vibrate(65);
+              break;
+            }
+          }
+          if (hit || l.life <= 0 || Math.hypot(l.x, l.z) > arenaR + 1.5) {
+            scene.remove(l.mesh);
+            lasers.splice(i, 1);
+          }
+        }
+
+        const survivors = fighters.filter((f) => !f.isBoss && f.alive);
+        if (survivors.length === 0) {
+          boss.score += 20;
+          scheduleFinish(`🤖 IL BOSS ${boss.name} STROZZA TUTTI!`, finishGame);
+        }
+
+        netAcc += dt;
+        if (netAcc >= 0.055) {
+          netAcc = 0;
+          onBroadcastSnap({
+            bi: bossIdx, ba: boss.aimAngle,
+            cx: crystal.position.x, cz: crystal.position.z,
+            ls: lasers.map((l) => [l.x, l.z]),
+            f: fighters.map((f) => ({ id: f.id, x: f.x, y: f.y, z: f.z, a: f.alive, s: f.score }))
+          });
+        }
+      }
+    }
+
+    const boss = fighters[bossIdx];
+    const survCount = fighters.filter((f) => !f.isBoss && f.alive).length;
+    setHudPill(`🤖 BOSS: ${boss?.name} • VIVI: ${survCount}`, '#ff006e', '#ffffff');
+
+    for (const f of fighters) {
+      f.mesh.position.set(f.x, f.y, f.z);
+      animateFighter3D(f.mesh, Math.hypot(f.vx, f.vz), !f.alive, ts, f.isBoss ? 1.85 : 1.0);
+      if (f.isBoss) f.mesh.rotation.y = cannonPivot.rotation.y;
+      else if (Math.hypot(f.vx, f.vz) > 0.3) f.mesh.rotation.y = Math.atan2(f.vx, f.vz);
+      updateLabel(f.id, f.isBoss ? `🤖 BOSS ${f.name}` : f.name, f.isMe, f.mesh.position, f.alive);
+      if (f.isMe) { onScore(Math.round(f.score)); setSpectator(!f.alive); gamepad.setVisible(f.alive); }
+    }
+
+    fx.update(dt);
+    renderWithShake(dt);
+
+    if (timeLeft <= 0 && !isFinishing()) {
+      fighters.filter((f) => !f.isBoss && f.alive).forEach((s) => { s.score += 20; });
+      const w = [...fighters].sort((a, b) => b.score - a.score)[0];
+      scheduleFinish(w ? `🏆 VINCE ${w.name}!` : '🏁 FINE!', finishGame);
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  rafId = requestAnimationFrame(loop);
+  return cleanup;
+}

@@ -2337,7 +2337,10 @@ export function startPaintWar3D(arenaEl, cfg) {
     bucket.rotation.y += 3.2 * dt;
 
     const leader = [...fighters].sort((a, b) => b.score - a.score)[0];
-    if (leader) setHudPill(`🎨 LEADER: ${leader.name} (${leader.score} piastrelle)`, '#00f5d4', '#090314');
+    if (leader) {
+      const pct = Math.round((leader.score / tiles.length) * 100);
+      setHudPill(`🎨 LEADER: ${leader.name} (${pct}%)`, '#00f5d4', '#090314');
+    }
 
     for (const f of fighters) {
       f.mesh.position.set(f.x, 0, f.z);

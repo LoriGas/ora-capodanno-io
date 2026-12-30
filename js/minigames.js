@@ -7,7 +7,7 @@ import {
   startHotPotato3D,
   startJumpClub3D,
   startPaintWar3D
-} from './minigamesArena.js?v=38';
+} from './minigamesArena.js?v=39';
 import {
   startFallGauntlet3D,
   startRacePvP3D,
@@ -21,9 +21,10 @@ import {
 import {
   startBombKick3D,
   startBookSquirm3D,
+  startBossCannon3D,
   startHotRope3D,
   startPushyPenguins3D
-} from './minigamesParty.js?v=38';
+} from './minigamesParty.js?v=39';
 
 export const MINIGAMES = [
   {
@@ -165,6 +166,13 @@ export const MINIGAMES = [
     icon: '🔥',
     duration: 28,
     desc: 'Stile Mario Party Hot Rope Jump! Salta la corda di fuoco 3D quando passa a terra e occhio alle finte VELOCE / LENTA!'
+  },
+  {
+    id: 'boss_cannon_3d',
+    title: 'Boss 1 contro Tutti 3D',
+    icon: '🤖',
+    duration: 24,
+    desc: 'Stile Mario Party 1-vs-Tutti! Un giocatore diventa il BOSS GIGANTE col cannone laser al centro, gli altri devono sopravvivere!'
   }
 ];
 
@@ -246,7 +254,8 @@ export function runPvPMinigame(mgId, arenaEl, config) {
     book_squirm_3d: startBookSquirm3D,
     pushy_penguins_3d: startPushyPenguins3D,
     bomb_kick_3d: startBombKick3D,
-    hot_rope_3d: startHotRope3D
+    hot_rope_3d: startHotRope3D,
+    boss_cannon_3d: startBossCannon3D
   };
 
   const startFn = runners[mgId] || startBumper3D;

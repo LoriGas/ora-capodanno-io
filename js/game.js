@@ -1,7 +1,7 @@
 import { sfx } from './audio.js?v=23';
-import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=37';
-import { BoardRenderer } from './boardRenderer.js?v=37';
-import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=38';
+import { AVATARS, getBoard, getNextSpaceIndices, ITEMS, MAX_PLAYERS, SPACE_STYLE, STAR_COST } from './boardData.js?v=39';
+import { BoardRenderer } from './boardRenderer.js?v=39';
+import { MINIGAMES, pickRandomMinigame, runPvPMinigame } from './minigames.js?v=39';
 import { NetworkManager } from './network.js?v=38';
 
 // ============================================================
@@ -147,6 +147,7 @@ function createInitialState() {
     lastMinigameId: null,
     turnBusy: false,
     activeDiceBonus: null,
+    mines: {},
     players: [],
     spectators: []
   };
@@ -1020,6 +1021,16 @@ async function executeUseItem(player) {
     return;
   }
 
+  if (itemId === 'mine') {
+    if (!state.mines) state.mines = {};
+    state.mines[player.space] = { ownerId: player.id, ownerName: player.name };
+    playSfx('boom', true);
+    triggerBoardFX(player.space, '💣 MINA PIAZZATA!', '#ff006e');
+    showToast(`💣 ${player.name} piazza una MINA sulla casella! Chi ci passa paga 6 🪙!`, true);
+    syncAll();
+    return;
+  }
+
   if (itemId === 'magnet') {
     const rivals = state.players.filter((p) => p.id !== player.id && p.coins > 0);
     rivals.sort((a, b) => b.coins - a.coins);
@@ -1142,6 +1153,31 @@ async function executeRollTurn() {
     syncAll();
     await sleep(260);
 
+    // Check Mine trap on this space!
+    const trap = state.mines && state.mines[player.space];
+    if (trap && trap.ownerId !== player.id) {
+      delete state.mines[player.space];
+      const owner = state.players.find((p) => p.id === trap.ownerId);
+      if (player.shield) {
+        player.shield = false;
+        playSfx('star', true);
+        triggerBoardFX(player.space, '🛡️ MINA DISINNESCATA!', '#4cd4ff');
+        showToast(`🛡️ Lo Scudo di ${player.name} disinnesca la mina di ${trap.ownerName}!`, true);
+      } else {
+        const penalty = Math.min(6, player.coins);
+        player.coins -= penalty;
+        if (owner) {
+          owner.coins += penalty;
+          owner.totalCoinsEarned += penalty;
+        }
+        playSfx('boom', true);
+        triggerBoardFX(player.space, `💣 BOOM -${penalty} 🪙!`, '#ff006e');
+        showToast(`💣 BOOM! ${player.name} salta sulla mina di ${trap.ownerName} (-${penalty} 🪙)!`, true);
+      }
+      syncAll();
+      await sleep(750);
+    }
+
     if (player.space === state.starSpace) {
       await handleStarEncounter(player, board);
     }
@@ -1223,6 +1259,31 @@ async function resolveSpaceEffect(player, space, board) {
       triggerBoardFX(player.space, `+${gain} 🪙`, '#4cd4ff');
       showToast(`${fever ? '🔥' : '🪙'} ${player.name} guadagna +${gain} monete!`, true);
       syncAll();
+
+      // Classic Mario Party Hidden Block (~12% chance on Blue spaces!)
+      if (space.type === 'blue' && Math.random() < 0.12) {
+        await sleep(700);
+        const hb = Math.random();
+        if (hb < 0.22) {
+          player.stars += 1;
+          playSfx('fanfare', true);
+          triggerBoardFX(player.space, '📦⭐ STELLA SEGRETA!', '#ffd60a');
+          showToast(`📦 INCREDIBILE! ${player.name} trova un BLOCCO SEGRETO con +1 STELLA GRATIS ⭐!`, true);
+        } else if (hb < 0.6 && !player.item) {
+          const gift = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+          player.item = gift.id;
+          playSfx('star', true);
+          triggerBoardFX(player.space, `📦 ${gift.icon}!`, '#c77dff');
+          showToast(`📦 BLOCCO SEGRETO! ${player.name} trova ${gift.icon} ${gift.name} gratis!`, true);
+        } else {
+          player.coins += 10;
+          player.totalCoinsEarned += 10;
+          playSfx('star', true);
+          triggerBoardFX(player.space, '📦 +10 🪙!', '#ffd60a');
+          showToast(`📦 BLOCCO SEGRETO! ${player.name} trova +10 🪙 nascoste!`, true);
+        }
+        syncAll();
+      }
       break;
     }
     case 'red': {
@@ -1243,7 +1304,9 @@ async function resolveSpaceEffect(player, space, board) {
       break;
     }
     case 'duel': {
+      // Classic Mario Party DICE DUEL! Pick rival, both roll a die, winner takes 8 coins (10 in Fever)!
       const rivals = state.players.filter((p) => p.id !== player.id && p.coins > 0);
+      const stake = fever ? 10 : 8;
       if (rivals.length > 0) {
         rivals.sort((a, b) => b.stars - a.stars || b.coins - a.coins);
         let target = rivals[0];
@@ -1251,8 +1314,8 @@ async function resolveSpaceEffect(player, space, board) {
           const topRivals = rivals.slice(0, 4);
           const pickedId = await askPlayerChoice(player, {
             icon: '⚔️',
-            title: 'DUELLO! Scegli chi derubare!',
-            body: `Puoi soffiare fino a ${fever ? 6 : 4} 🪙 a un rivale!`,
+            title: 'DUELLO A DADI! Scegli chi sfidare!',
+            body: `Sfida a colpo di dado per ${stake} 🪙! Chi fa il numero più alto vince!`,
             buttons: topRivals.map((r) => ({
               label: `${r.avatar} ${r.name} (⭐${r.stars} • 🪙${r.coins})`,
               value: r.id,
@@ -1264,16 +1327,32 @@ async function resolveSpaceEffect(player, space, board) {
         if (target.shield) {
           target.shield = false;
           playSfx('bad', true);
-          triggerBoardFX(target.space, '🛡️ BLOCCATO!', '#4cd4ff');
-          showToast(`🛡️ ${target.name} para la sfida con lo Scudo!`, true);
+          triggerBoardFX(target.space, '🛡️ SFIDA PARATA!', '#4cd4ff');
+          showToast(`🛡️ ${target.name} rifiuta il duello con lo Scudo!`, true);
         } else {
-          const stolen = Math.min(fever ? 6 : 4, target.coins);
-          target.coins -= stolen;
-          player.coins += stolen;
-          player.totalCoinsEarned += stolen;
-          playSfx('coin', true);
-          triggerBoardFX(player.space, `+${stolen} 🪙`, '#ff8a2b');
-          showToast(`⚔️ Sfida! ${player.name} soffia ${stolen} 🪙 a ${target.name}!`, true);
+          let r1 = 1 + Math.floor(Math.random() * 6);
+          let r2 = 1 + Math.floor(Math.random() * 6);
+          if (r1 === r2) r1 = (r1 % 6) + 1; // clean tiebreaker
+          playSfx('diceTick', true);
+          showToast(`⚔️ DUELLO! ${player.name} tira 🎲${r1} vs ${target.name} 🎲${r2}!`, true);
+          await sleep(1100);
+          if (r1 > r2) {
+            const won = Math.min(stake, target.coins);
+            target.coins -= won;
+            player.coins += won;
+            player.totalCoinsEarned += won;
+            playSfx('fanfare', true);
+            triggerBoardFX(player.space, `⚔️ +${won} 🪙!`, '#ff8a2b');
+            showToast(`🏆 ${player.name} VINCE il duello (${r1} vs ${r2}) e prende ${won} 🪙 a ${target.name}!`, true);
+          } else {
+            const lost = Math.min(Math.floor(stake / 2), player.coins);
+            player.coins -= lost;
+            target.coins += lost;
+            target.totalCoinsEarned += lost;
+            playSfx('bad', true);
+            triggerBoardFX(target.space, `⚔️ +${lost} 🪙!`, '#38e58d');
+            showToast(`💥 ${target.name} RIBALTA il duello (${r2} vs ${r1}) e vince ${lost} 🪙!`, true);
+          }
         }
       } else {
         player.coins += 4;
@@ -1487,6 +1566,60 @@ async function resolveSpaceEffect(player, space, board) {
       playSfx('fanfare', true);
       showToast(`✈️ MIRIAM VA IN ERASMUS! Saluti dall'estero: +${giftAmt} 🪙 a TUTTI! 🥂🎓`, true);
       syncAll();
+      break;
+    }
+    case 'sara': {
+      // SARA NEL BOSCO — Everyone loses coins to go look for her!
+      const loss = fever ? 6 : 4;
+      state.players.forEach((p) => {
+        if (p.shield) {
+          p.shield = false;
+          triggerBoardFX(p.space, '🛡️ SALVO!', '#4cd4ff');
+        } else {
+          const actual = Math.min(loss, p.coins);
+          p.coins -= actual;
+          triggerBoardFX(p.space, `🌲 -${actual} 🪙!`, '#74c69d');
+        }
+      });
+      playSfx('bad', true);
+      showToast(`🌲 SARA SI È PERSA NEL BOSCO! Tutti spendono -${loss} 🪙 per andarla a cercare! 🔦😂`, true);
+      syncAll();
+      break;
+    }
+    case 'casino': {
+      // CASINÒ CAPODANNO — Bet 5 coins for a 50/50 shot at +12 coins!
+      if (player.coins < 5) {
+        showToast(`🎰 Casinò: servono almeno 5 🪙 per puntare!`, true);
+        break;
+      }
+      let bet = Math.random() < 0.7;
+      if (!player.isBot) {
+        const ch = await askPlayerChoice(player, {
+          icon: '🎰',
+          title: 'CASINÒ CAPODANNO!',
+          body: `Vuoi scommettere 5 🪙? 50% vinci +12 🪙, 50% perdi la puntata! (Hai ${player.coins} 🪙)`,
+          buttons: [
+            { label: '🎰 SCOMMETTI 5 🪙!', value: 'bet', variant: 'btn-primary' },
+            { label: 'No, passo', value: 'skip', variant: 'btn-outline' }
+          ]
+        });
+        bet = ch === 'bet';
+      }
+      if (bet) {
+        if (Math.random() < 0.5) {
+          player.coins += 12;
+          player.totalCoinsEarned += 12;
+          playSfx('fanfare', true);
+          triggerBoardFX(player.space, '🎰 JACKPOT +12!', '#ffd60a');
+          showToast(`🎰 JACKPOT! ${player.name} sbanca il Casinò: +12 🪙! 🤑`, true);
+        } else {
+          player.coins = Math.max(0, player.coins - 5);
+          playSfx('bad', true);
+          triggerBoardFX(player.space, '🎰 -5 🪙!', '#ff3b5c');
+          showToast(`🎰 Sfortuna al Casinò! ${player.name} perde 5 🪙!`, true);
+        }
+        syncAll();
+      }
       break;
     }
     case 'shop': {
@@ -1942,6 +2075,7 @@ function returnToLobby() {
     }
   }
   state.spectators = stillSpectating;
+  state.mines = {};
   state.phase = 'lobby';
   state.round = 1;
   state.currentPlayerIndex = 0;
